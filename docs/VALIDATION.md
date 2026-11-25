@@ -1,71 +1,75 @@
-# Nachtrag 0.7.4.4 – Native Dateiauswahl
+# Addendum 0.7.4.7 – About and application updates
 
-Statisch geprüft: neun vorhandene Aufrufstellen der drei unveränderten AppPathPicker-Methoden, native Dialogtypen und Bestätigungsoptionen, Versions-XML und Delta-ZIP. Kein .NET-SDK vorhanden; Build und Windows-Laufzeittest ausstehend. Windows-Abnahme: Öffnen/Speichern/Ordnerwahl, Abbrechen, Überschreiben, ZIP-Endung, UNC und Darstellung bei Hell/Dunkel/Auto. Native Dialoge können vom erzwungenen App-Theme abweichen.
+Static checks: project/XAML XML, catalog keys and format placeholders, main-window event handlers, About bindings, settings hooks and delta ZIP. `dotnet build rcloneWinLE.slnx -c Release` could not be run (`dotnet: command not found`). Added C# checks for version comparisons, drafts, release URLs, empty releases, defaults and ZIP roundtrips were not executed. Windows acceptance tests: attribution at small window sizes and 100/150/200% DPI, theme/language, GitHub available/unreachable, update notifications, disabled checks, tray startup and restoring the setting.
 
-# Nachtrag 0.7.4.3 – Dialog-Theme
+# Addendum 0.7.4.4 – Native file selection
 
-Statisch geprüft: XAML-XML, Sprachkataloge und Platzhalter, Ersetzung aller nativen Meldungs- und Dateiauswahlaufrufe, gemeinsame Fensterressourcen und ZIP-Inhalt. Kein .NET-SDK in der Entwicklungsumgebung; Build und Windows-Laufzeittest ausstehend.
+Static checks: nine existing call sites for the three unchanged AppPathPicker methods, native dialog types and confirmation options, version XML and delta ZIP. No .NET SDK available; build and Windows runtime tests remain outstanding. Windows acceptance tests: open/save/folder selection, cancellation, overwrite, ZIP extension, UNC and appearance in Light/Dark/Auto. Native dialogs may differ from the forced application theme.
 
-Windows-Abnahme: Hell/Dunkel/Auto jeweils mit gegensätzlichem Windows-App-Theme, Import-/Export-Dialogen, ZIP-Überschreiben/Abbrechen, Erststart und Zweitinstanz, Wizard-Vorschau und Verwerfen, Konto-/Crypt-Dialogen, lokalen Laufwerken und UNC-Pfaden, Ordnererstellung, Eingabe ungültiger Pfade, Escape/Tastaturnavigation und 100/150/200 % DPI prüfen. Bestätigungen dürfen bei Escape/Fensterschließen nie die Aktion ausführen. Externe System-/Browserdialoge sind nicht App-UI.
+# Addendum 0.7.4.3 – Dialog theme
 
-# Nachtrag 0.7.3.0
+Static checks: XAML XML, language catalogs and placeholders, replacement of all native message and file-selection calls, shared window resources and ZIP contents. No .NET SDK in the development environment; build and Windows runtime tests remain outstanding.
 
-Statische Prüfung: XAML-/Projekt-XML, deutsch/englische Sprachschlüssel und Formatplatzhalter, Hauptfenster-Eventhandler, Wizard-Schlüssel, Delta-Archiv. .NET-10-SDK und Windows/WinFsp sind in dieser Entwicklungsumgebung nicht verfügbar. Der Build und die erweiterten automatisierten Checks wurden nicht ausgeführt. Die unten stehenden Ergebnisse beziehen sich ausschließlich auf die historische Fassung.
+Windows acceptance tests: Light/Dark/Auto with opposing Windows application themes, import/export dialogs, ZIP overwrite/cancellation, first startup and duplicate instance, wizard preview and discard, account/Crypt dialogs, local drives and UNC paths, folder creation, invalid path input, Escape/keyboard navigation and 100/150/200% DPI. Confirmations must never execute the action when Escape is pressed or the window is closed. External system/browser dialogs are not application UI.
 
-Zusätzliche Windows-Abnahme: Altbestand nach Neustart aus AppData kopieren (Original bleibt erhalten); Wizard-Erststart ohne aktiven Engine-Wechsel vor Bestätigung; bestehenden Wizard öffnen und ohne Speichern beenden; Änderungen mit und ohne Engine-/Kontowechsel verwerfen bzw. übernehmen; Backup-Pfad auf anderem Datenträger prüfen; Import-/Commit-Fehler und Rücknahme der vorherigen Engine-Auswahl prüfen; neue Speicherpfade aus einem ZIP wiederherstellen; aktive Mounts dürfen während reiner Prüfung weiterlaufen.
+# Addendum 0.7.3.0
 
-> Historische Prüfergebnisse zur ursprünglichen 0.1.0-Fassung; gelten nicht als Validierung der aktuellen 0.7.1.2.
+Static checks: XAML/project XML, German/English language keys and format placeholders, main-window event handlers, wizard keys, delta archive. The .NET 10 SDK and Windows/WinFsp are unavailable in this development environment. The build and expanded automated checks were not executed. The results below refer exclusively to the historical version.
 
-> Nachtrag (Mount-Erkennung/Explorer-Anzeige): Der unten dokumentierte Build und die 74 Prüfungen beziehen sich auf die ursprüngliche Fassung 0.1.0, nicht auf die heutige Quellcodekorrektur. Für diese Korrektur wurden XML, Struktur und ZIP geprüft; Build und tatsächlicher Windows-/WinFsp-Test stehen aus.
+Additional Windows acceptance tests: copy existing data from AppData after restart (retain original); wizard first startup without live engine changes before confirmation; open the existing wizard and exit without saving; discard or apply changes with and without engine/account changes; test a backup path on another disk; test import/commit failures and restoring the previous engine selection; restore new storage paths from a ZIP; active mounts must continue during review-only operation.
 
-# Verifikation – rcloneWinLE 0.1.0
+> Historical test results for the original 0.1.0 version; they do not validate the later 0.7.1.2 version.
 
-Stand: **18.11.2026**. Umsetzung und nachgewiesene Prüfung werden getrennt aufgeführt.
+> Addendum (mount detection/Explorer display): the build and 74 checks documented below refer to the original 0.1.0 version, not the subsequent source correction. XML, structure and ZIP were checked for that correction; build and actual Windows/WinFsp tests remained outstanding.
 
-## Tatsächlich ausgeführt
+# Verification – rcloneWinLE 0.1.0
 
-| Prüfung | Ergebnis / Umfang |
+As of **2026-11-18**. Implementation and demonstrated validation are reported separately.
+
+## Actually executed
+
+| Check | Result / scope |
 |---|---|
-| Sauberer Gesamt-Rebuild, Release | Erfolgreich; 0 Warnungen, 0 Fehler |
-| Windows-x64-Publish, framework-dependent | Erfolgreich; `rcloneWinLE.exe`, App-/Core-DLL und Runtime-/Dependency-Manifeste erzeugt |
-| Automatisierte Checks | **74 bestanden**; vollständige Ausgabe unter `Checks.txt` |
-| Echte Engine für Konfigurationsprüfungen | Rclone v1.76.0 Linux amd64; keine Benutzerkonten verwendet |
-| Windows-Engine im Paket | Offizielles v1.76.0-amd64-ZIP gegen SHA256SUMS geprüft; unveränderte EXE im Paket |
-| XAML-/Projekt-XML | 11 Dateien syntaktisch geprüft; WPF-XAML zusätzlich im App-Build kompiliert |
-| Abschlussprüfung | Keine Implementierungsplatzhalter; Lizenzdateien und Herkunftsmapping vorhanden |
+| Clean full Release rebuild | Successful; 0 warnings, 0 errors |
+| Framework-dependent Windows x64 publish | Successful; generated `rcloneWinLE.exe`, app/Core DLLs and runtime/dependency manifests |
+| Automated checks | **74 passed**; complete output in `Checks.txt` |
+| Real engine for configuration checks | Rclone v1.76.0 Linux amd64; no user accounts used |
+| Windows engine in package | Official v1.76.0 amd64 ZIP checked against SHA256SUMS; unmodified EXE in package |
+| XAML/project XML | Syntax checked for 11 files; WPF XAML also compiled in application build |
+| Final review | No implementation placeholders; license files and provenance mapping present |
 
-Buildumgebung: **Linux**, .NET SDK **10.0.404**, .NET-/WindowsDesktop-Referenzpakete **10.0.15**. Der Windows-Build erfolgte durch Cross-Targeting. Ein anfänglicher paralleler Solution-Build brach ohne Compilerdiagnose ab; in dieser Umgebung sind Compiler-Server-Verbindungen über lokale Pipes eingeschränkt. Der dokumentierte Abschlussbuild lief mit einem MSBuild-Knoten und ohne gemeinsamen Compiler-Server erfolgreich.
+Build environment: **Linux**, .NET SDK **10.0.404**, .NET/WindowsDesktop reference packages **10.0.15**. The Windows build used cross-targeting. An initial parallel solution build failed without a compiler diagnostic; compiler-server connections through local pipes are restricted in this environment. The documented final build succeeded with one MSBuild node and shared compilation disabled.
 
 ```text
 dotnet build rcloneWinLE.slnx --configuration Release --target Rebuild --nologo -m:1 -p:UseSharedCompilation=false
 dotnet publish rcloneWinLE.csproj --configuration Release --runtime win-x64 --self-contained false --nologo -m:1 -p:UseSharedCompilation=false -p:DebugType=none -p:DebugSymbols=false
-dotnet run --project Tests/rcloneWinLE.Checks --configuration Release --no-build -- --rclone <geprüfte lokale rclone-Datei>
+dotnet run --project Tests/rcloneWinLE.Checks --configuration Release --no-build -- --rclone <verified local rclone executable>
 ```
 
-### Abgedeckte Risiken
+### Risks covered
 
-- Backend-/Crypt-Ketten, Zyklen, ungültige/doppelte Buchstaben, relative Pfade, ungültige JSON-Werte.
-- Mount-Argumente ohne Shell/RC, getrennte Cache-Identitäten und Schreibschutz.
-- Settings-Roundtrip, atomarer Ersatz mit Backup, unveränderter Umgang mit unbekanntem zukünftigem Schema.
-- Bereinigung geerbter Rclone-Umgebungsvariablen und beendete/reaped CLI-Kinder bei Timeout.
-- Versionserkennung, Prüfsummen- und Capability-Ablehnung, intakte aktive Engine nach Fehler, Busy-Prüfung vor und nach Staging, Versionsmanifest und Rollback. Diese Engine-Wechselprüfungen verwenden einen **Fake-Runner** und synthetische nicht ausgeführte PE-Dateien.
-- Windows-Argumentquotierung, Helper-Routing, native Strukturgrößen sowie Status/Dispose eines noch unbenutzten Mount-Dienstes. Dabei wurden **keine Windows-APIs auf Linux ausgeführt**.
-- Echter nichtinteraktiver Crypt-Konfigurationsablauf, Passwort/Salt mit Unicode, `obscure`-Transport, Verhinderung von Namenskollisionen, Import mit erhaltenen Crypt-Parametern und Import-Rollback. **Cloud-Verzeichnislisten und mkdir sind für diese Tests simuliert**; die übrigen Konfigurationsbefehle laufen gegen die echte Rclone-Engine.
-- Zusätzlich separat geprüfter Rclone-Konfigurationsverschlüsselungs-/Entschlüsselungsablauf über `RCLONE_PASSWORD_COMMAND` und `RCLONE_CONFIG_PASS`.
+- Backend/Crypt chains, cycles, invalid/duplicate drive letters, relative paths, invalid JSON values.
+- Mount arguments without shell/RC, isolated cache identities and read-only mode.
+- Settings roundtrip, atomic replacement with backup, handling an unknown future schema without modifying it.
+- Removal of inherited Rclone environment variables and termination/reaping of CLI children on timeout.
+- Version detection, checksum and capability rejection, intact active engine after failure, busy checks before and after staging, version manifest and rollback. These engine-switch checks use a **fake runner** and synthetic PE files that are not executed.
+- Windows argument quoting, helper routing, native structure sizes and status/Dispose of an unused mount service. **No Windows APIs were executed on Linux**.
+- Real noninteractive Crypt configuration workflow, Unicode password/salt, `obscure` transport, preventing name collisions, import preserving Crypt parameters and import rollback. **Cloud directory listings and mkdir are simulated for these tests**; other configuration commands run against the real Rclone engine.
+- Separately verified Rclone configuration encryption/decryption workflow using `RCLONE_PASSWORD_COMMAND` and `RCLONE_CONFIG_PASS`.
 
-## Nicht ausgeführt / Windows-Abnahme offen
+## Not executed / Windows acceptance outstanding
 
-Folgende Punkte erfordern Windows mit WinFsp und einem angemeldeten OneDrive-Testkonto; sie sind nicht als bestanden zu verstehen:
+The following require Windows with WinFsp and a signed-in OneDrive test account; they must not be considered passed:
 
-1. Start der WPF-Oberfläche, Tray-Menü, Tastaturbedienung sowie Layout bei 100/150/200 % DPI.
-2. Erststart mit Bootstrap-Engine, Dateiverschlüsselung und DPAPI-Key im tatsächlichen Windows-Prozess; Neustart mit erneutem Entschlüsseln.
-3. OAuth-Anmeldung, OneDrive-Auswahl, Dateisystem-/Netzwerkpfade und WinFsp-Erkennung.
-4. Mindestens zwei frei gewählte Laufwerksbuchstaben gleichzeitig, darunter vorhandenes Crypt-Profil; Lesen/Kopieren/Umbenennen/Schreiben/Löschen mit ausschließlich entbehrlichen Testdateien.
-5. Verborgener Konsolenstart, erwartete UNC-Zuordnung, kontrolliertes Ctrl+C, keine versehentlich betroffenen fremden Rclone-Prozesse.
-6. Schreibcache-Aus/Minimal/Writes/Full mit offenen Dateien, verzögerten Uploads, erneutem Verbinden und Datenschutz des lokalen Klartextcaches.
-7. Netzwerkunterbrechung, Standby/Rückkehr, Prozessabbruch und begrenzte Wiederverbindungsversuche.
-8. Normales Beenden, tatsächlicher Stop-Timeout, Windows-Abmeldung sowie Absturzbereinigung durch das Jobobjekt.
-9. Online-Engine-Update und Rollback unter Windows; bei aktivem Mount muss die Änderung gesperrt bleiben.
-10. Ressourcenmessung. Es liegen keine RAM-/CPU-/Geschwindigkeitsbenchmarks oder belegten Vorteile gegenüber Rclone UI vor.
+1. WPF UI startup, tray menu, keyboard interaction and layout at 100/150/200% DPI.
+2. First startup with bootstrap engine, file encryption and DPAPI key in the actual Windows process; restart with decryption.
+3. OAuth sign-in, OneDrive selection, filesystem/network paths and WinFsp detection.
+4. At least two freely chosen drive letters simultaneously, including an existing Crypt profile; read/copy/rename/write/delete using disposable test files only.
+5. Hidden console startup, expected UNC mapping, controlled Ctrl+C, no unrelated Rclone processes affected.
+6. Off/Minimal/Writes/Full write cache with open files, delayed uploads, reconnection and privacy of the local plaintext cache.
+7. Network interruption, standby/resume, process exit and bounded reconnection attempts.
+8. Normal exit, actual stop timeout, Windows sign-out and crash cleanup by the job object.
+9. Online engine update and rollback on Windows; changes must remain blocked with an active mount.
+10. Resource measurement. No RAM/CPU/speed benchmarks or demonstrated advantages over Rclone UI are available.
 
-Dateien im Anwendungsordner sind nicht mit einem kommerziellen Code-Signing-Zertifikat signiert. Die Anwendung und WinFsp wurden in der Entwicklungsumgebung nicht installiert oder auf dem Rechner des Benutzers ausgeführt.
+Files in the application directory are not signed with a commercial code-signing certificate. The application and WinFsp were not installed in the development environment or run on the user's computer.

@@ -1,45 +1,45 @@
-# Übertragene Originalbestandteile
+# Adapted original components
 
-## Ausgangsstand
+## Source baseline
 
-- Vom Benutzer bereitgestellt: `rclone-ui-main.zip`.
-- Versionsangabe aus `package.json` und `src-tauri/Cargo.toml`: **3.7.7**.
-- SHA-256 des unveränderten Ausgangsarchivs: `13fefea251201089544da03bf75008ed95ee5d213ef922848f3becc001d2a033`.
-- Originalprojekt: https://github.com/rclone-ui/rclone-ui
-- Original-Lizenzdatei: unverändert unter `licenses/Rclone-UI-Apache-2.0.txt`.
+- Supplied by the user: `rclone-ui-main.zip`.
+- Version recorded in `package.json` and `src-tauri/Cargo.toml`: **3.7.7**.
+- SHA-256 of the unmodified source archive: `13fefea251201089544da03bf75008ed95ee5d213ef922848f3becc001d2a033`.
+- Original project: https://github.com/rclone-ui/rclone-ui
+- Original license file: unchanged at `licenses/Rclone-UI-Apache-2.0.txt`.
 
-Die Portierung ist eine native C#-Umsetzung ausgewählter Funktionen. Sie ist keine Umbenennung oder vollständige Übersetzung des React-/Tauri-Projekts.
+This port is a native C# implementation of selected features. It is not a renamed or complete translation of the React/Tauri project.
 
-| Originaldatei / Ablauf | rcloneWinLE | Anpassung |
+| Original file / workflow | rcloneWinLE | Adaptation |
 |---|---|---|
-| `lib/rclone/interactive.ts` | `RemoteConfigurationService`, `RemoteSetupWindow` | Konfigurationszustände und Choices über CLI-JSON statt RC; nativer Dialog |
-| `lib/rclone/cli.ts` | `RemoteConfigurationService`, `RcloneProcessRunner`, `ConfigSecrets` | Explicit config path, Passwortprüfung, Prozessumfeld; DPAPI und app-eigene Importsicherung |
-| `lib/rclone/mount.ts` | `MountService`, `WindowsIntegration` | Voraussetzungen und Quellprüfung; tatsächliche WinFsp-Dateiversion statt nur Ordnerexistenz |
-| `lib/rclone/api.ts` Mount-Ablauf | `MountArguments`, `MountService` | Explizite Buchstaben, isolierter Cache pro Mapping, CLI-Mount statt RC `/mount/mount` |
-| `lib/rclone/versions.ts`, `common.ts`, `src-tauri/src/zookeeper.rs` | `EngineManager` | Versionsbibliothek, Staging/Prüfsummen, atomare Auswahl, separater Update-/Rollback-Pfad |
-| Windows-Prozessverwaltung in `src-tauri/src/lib.rs` | `WindowsMountHost` | Eigene versteckte Konsole und kontrolliertes Ctrl+C statt normalem `taskkill /F /T` |
+| `lib/rclone/interactive.ts` | `RemoteConfigurationService`, `RemoteSetupWindow` | Configuration states and choices through CLI JSON instead of RC; native dialog |
+| `lib/rclone/cli.ts` | `RemoteConfigurationService`, `RcloneProcessRunner`, `ConfigSecrets` | Explicit config path, password validation, process environment; DPAPI and application-owned import backup |
+| `lib/rclone/mount.ts` | `MountService`, `WindowsIntegration` | Prerequisites and source validation; actual WinFsp file version instead of directory existence alone |
+| `lib/rclone/api.ts` mount workflow | `MountArguments`, `MountService` | Explicit letters, isolated per-mapping cache, CLI mount instead of RC `/mount/mount` |
+| `lib/rclone/versions.ts`, `common.ts`, `src-tauri/src/zookeeper.rs` | `EngineManager` | Version library, staging/checksums, atomic selection, separate update/rollback path |
+| Windows process management in `src-tauri/src/lib.rs` | `WindowsMountHost` | Dedicated hidden console and controlled Ctrl+C instead of normal use of `taskkill /F /T` |
 
-Die Änderungen sind in den betroffenen Quelldateien bezeichnet. Original-Logos und UI-Assets wurden nicht übernommen. Das App-Symbol ist eine eigene einfache Dateilaufwerk-Grafik. Kein Rclone-UI-Daemon, Tauri, Rust-Laufzeit, WebView, Sentry, Commander, Scheduler oder Cloudflared wird mitgeliefert.
+Changes are identified in the relevant source files. Original logos and UI assets were not adopted. The application icon is an original, simple file-drive graphic. No Rclone UI daemon, Tauri, Rust runtime, WebView, Sentry, Commander, Scheduler or Cloudflared is included.
 
-## Engine-Herkunft
+## Engine provenance
 
-Mitgeliefert wird die originale, unveränderte Windows-amd64-Engine **Rclone v1.76.0**.
+The original bundled Windows-amd64 engine was the unmodified **Rclone v1.76.0** (historical distribution; the current source package does not contain a precompiled engine).
 
-- Archiv: https://downloads.rclone.org/v1.76.0/rclone-v1.76.0-windows-amd64.zip
-- Prüfsummen: https://downloads.rclone.org/v1.76.0/SHA256SUMS
-- Archiv-SHA-256: `8b4fd2737ade4e70c057ef4a49deb7cffe94b0fb9d7587c189d149823f21a1dc`
+- Archive: https://downloads.rclone.org/v1.76.0/rclone-v1.76.0-windows-amd64.zip
+- Checksums: https://downloads.rclone.org/v1.76.0/SHA256SUMS
+- Archive SHA-256: `8b4fd2737ade4e70c057ef4a49deb7cffe94b0fb9d7587c189d149823f21a1dc`
 - `rclone.exe` SHA-256: `acd80683e23151e93bbe0d6ffa74d26e542ec510332f630beecb9944f8d1a623`
-- Die MIT-Lizenz wurde aus dem enthaltenen Original-`README.txt` übernommen und steht unter `licenses/Rclone-MIT.txt`.
+- The MIT license was taken from the original included `README.txt` and is stored at `licenses/Rclone-MIT.txt`.
 
-## Primärdokumentation der Schnittstellen
+## Primary interface documentation
 
-- Mount und VFS: https://rclone.org/commands/rclone_mount/
-- Konfigurationsprotokoll: https://rclone.org/commands/rclone_config_create/
-- Konfiguration fortsetzen: https://rclone.org/commands/rclone_config_update/
-- Konfigurationsverschlüsselung: https://rclone.org/commands/rclone_config_encryption_set/
-- Obscure über stdin: https://rclone.org/commands/rclone_obscure/
-- Engine-Aktualisierung: https://rclone.org/commands/rclone_selfupdate/
-- Windows-Prozessflags: https://learn.microsoft.com/en-us/windows/win32/procthread/process-creation-flags
-- Konsolensignal: https://learn.microsoft.com/en-us/windows/console/generateconsolectrlevent
-- Jobobjekte: https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects
-- Netzwerkzuordnung: https://learn.microsoft.com/en-us/windows/win32/api/winnetwk/nf-winnetwk-wnetgetconnectionw
+- Mount and VFS: https://rclone.org/commands/rclone_mount/
+- Configuration protocol: https://rclone.org/commands/rclone_config_create/
+- Continuing configuration: https://rclone.org/commands/rclone_config_update/
+- Configuration encryption: https://rclone.org/commands/rclone_config_encryption_set/
+- Obscure through stdin: https://rclone.org/commands/rclone_obscure/
+- Engine updates: https://rclone.org/commands/rclone_selfupdate/
+- Windows process flags: https://learn.microsoft.com/en-us/windows/win32/procthread/process-creation-flags
+- Console signal: https://learn.microsoft.com/en-us/windows/console/generateconsolectrlevent
+- Job objects: https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects
+- Network mapping: https://learn.microsoft.com/en-us/windows/win32/api/winnetwk/nf-winnetwk-wnetgetconnectionw

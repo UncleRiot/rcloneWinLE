@@ -270,6 +270,7 @@ public sealed class SetupWizardWindow : Window
         };
         _body.Children.Add(visualThemes);
         Check("VisualThemeReducedMotion", Draft.VisualThemeReducedMotion, value => Draft.VisualThemeReducedMotion = value);
+        Check("AppAutoUpdate", Draft.AutoCheckForUpdates, value => Draft.AutoCheckForUpdates = value);
         Check("StartRclonewinleAtWindowsSignIn", Draft.StartWithWindows, value => Draft.StartWithWindows = value);
         Check("StartInTheNotificationArea", Draft.StartMinimized, value => Draft.StartMinimized = value);
         Check("KeepRunningInTheNotificationAreaWhenThe", Draft.CloseToTray, value => Draft.CloseToTray = value);
@@ -524,6 +525,7 @@ public sealed class SetupWizardWindow : Window
         Paragraph(_initial || HasChanges ? "WizardPendingReview" : "WizardNoChanges");
         Paragraph("WizardReviewGeneral", L.Choices().FirstOrDefault(x => x.Code == Draft.Language)?.DisplayName ?? Draft.Language,
             YesNo(Draft.StartWithWindows), YesNo(Draft.StartMinimized), YesNo(Draft.CloseToTray));
+        Paragraph("AppAutoUpdateReview", YesNo(Draft.AutoCheckForUpdates));
         Paragraph("WizardReviewTheme", ThemePresentation.DisplayName(Draft.Theme));
         Paragraph("VisualThemeReview", ThemePresentation.VisualChoices(_paths).FirstOrDefault(x => x.Id == Draft.VisualThemeId)?.DisplayName ?? L.Text("VisualThemeDefault"), YesNo(Draft.VisualThemeReducedMotion));
         Paragraph("WizardEngineStatus", HasEngine ? "v" + SelectedEngine!.Version : L.Text("NotConfigured"));

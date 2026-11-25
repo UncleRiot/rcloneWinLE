@@ -28,5 +28,6 @@
     <Content Include="licenses\**\*" Link="licenses\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="NOTICE.txt" Link="NOTICE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="Resources\App.ico" />
+    <Resource Include="Resources\Molotov.png" />
   </ItemGroup>
 </Project>

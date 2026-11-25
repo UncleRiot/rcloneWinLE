@@ -106,6 +106,8 @@ public partial class MainWindow : Window
             if (!_engine.HasEngine) { ShowComponents(); _vm.Status = L.Text("DownloadOrImportAnRcloneEngine"); }
             else _vm.Status = startupErrors.Count == 0 ? L.Text("ReadySelectOrAddADrive") : string.Join(" | ", startupErrors);
         }, L.Text("StartingRclonewinle"));
+        if (_initialized && !_exiting && _settings.AutoCheckForUpdates)
+            await CheckAppUpdateAsync(automatic: true, notify: true);
         if (!_initialized)
         {
             _tray?.Dispose();
@@ -577,6 +579,7 @@ public partial class MainWindow : Window
         _vm.WinFsp = WindowsIntegration.WinFspVersion();
         UpdateConfigProtection();
         RefreshUpdateText();
+        RefreshAppUpdatePresentation();
         if (_tray?.ContextMenuStrip is { } menu)
         {
             foreach (Forms.ToolStripItem item in menu.Items)
@@ -612,7 +615,7 @@ public partial class MainWindow : Window
         _tray.DoubleClick += (_, _) => ShowFromTray();
     }
 
-    private void ShowFromTray() { Show(); WindowState = WindowState.Normal; Activate(); }
+    private void ShowFromTray() { Show(); WindowState = WindowState.Normal; Activate(); NotifyAppUpdateIfVisible(); }
 
     private async void Window_Closing(object? sender, CancelEventArgs e)
     {

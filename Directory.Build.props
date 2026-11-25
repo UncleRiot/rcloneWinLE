@@ -4,8 +4,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>14.0</LangVersion>
     <Deterministic>true</Deterministic>
-    <Version>0.7.4.6</Version>
-    <Authors>rcloneWinLE contributors</Authors>
+    <Version>0.7.4.8</Version>
     <Product>rcloneWinLE</Product>
+  </PropertyGroup>
+  <!-- Application authorship must not overwrite third-party toolkit metadata. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'rcloneWinLE' Or '$(MSBuildProjectName)' == 'rcloneWinLE.Core'">
+    <Authors>Daniel Capilla (UncleRiot)</Authors>
+    <Company>$(Authors)</Company>
+    <Copyright>Copyright © $(Authors)</Copyright>
   </PropertyGroup>
 </Project>

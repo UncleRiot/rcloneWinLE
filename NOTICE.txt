@@ -29,3 +29,9 @@ from the user-supplied PortableThemeToolkit_v2_Updated archive. Provenance is
 recorded in ThemeToolkit/PROVENANCE_LICENSE.md; original GlueDock GPLv3 and
 EasyVersionBackup MIT license notices are preserved in licenses/. The toolkit
 contains material with separate licensing; review combined-distribution terms.
+
+The About layout and application release-check behavior were adapted from the
+public c2flux project by Daniel Capilla (UncleRiot), GPL-3.0:
+https://github.com/UncleRiot/c2flux (AboutForm.cs, GitHubUpdateService.cs,
+AppSettings.cs, AppConstants.cs, MainForm.cs). The rcloneWinLE implementation
+is WPF-specific; its app icon and project links are independent.

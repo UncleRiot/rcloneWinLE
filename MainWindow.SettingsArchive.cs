@@ -14,6 +14,7 @@ public partial class MainWindow
         DefaultCachePathBox.Text = _paths.ResolveCacheDirectory(_settings.DefaultCacheDirectory);
         BackupPathBox.Text = _paths.ResolveBackupDirectory(_settings.BackupDirectory);
         RefreshPreferenceChoices();
+        RefreshAppUpdatePresentation();
     }
 
     private void LoadStartupControls()

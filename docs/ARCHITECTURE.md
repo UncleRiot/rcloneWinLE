@@ -1,68 +1,72 @@
-# Architektur und verbindliche Grenzen
+# Architecture and mandatory boundaries
 
-## Projekte
+## Projects
 
-| Projekt | Verantwortlich für |
+| Project | Responsibilities |
 |---|---|
-| `rcloneWinLE.Core` | Mapping-Modell und Validierung, Settings, sichere CLI-Aufrufe, Mount-Argumente, Engine-Versionen |
-| `rcloneWinLE` | WPF-/Tray-Oberfläche, Windows-Integration, Kontoeinrichtung, DPAPI, Mount-Prozesse |
-| `rcloneWinLE.Checks` | Plattformunabhängige Regressionstests und optionale echte Rclone-Konfigurationsprüfungen |
+| `rcloneWinLE.Core` | Mapping model and validation, settings, safe CLI calls, mount arguments, engine versions |
+| `rcloneWinLE` | WPF/tray UI, Windows integration, account setup, DPAPI, mount processes |
+| `rcloneWinLE.Checks` | Platform-independent regression tests and optional real Rclone configuration checks |
 
-Die App läuft im angemeldeten Benutzerkontext. Eine Erhöhung würde die Sichtbarkeit der Laufwerke in normalen Explorer-Prozessen beeinträchtigen und ist nicht der Betriebsmodus. WinFsp wird separat installiert.
+The application runs in the signed-in user's context. Elevation would affect drive visibility in ordinary Explorer processes and is not the intended operating mode. WinFsp is installed separately.
 
-## Zentrale Quellen
+## Single sources of truth
 
-- App-Version: `Directory.Build.props`.
-- Feste Anwendungspfade: `AppPaths`; konfigurierbare Speicherpfade: `AppSettings.DefaultCacheDirectory`/`BackupDirectory` und `DriveMapping.CacheDirectory`.
-- Sprachkataloge: `Core/Languages/*.json`, beim Build nach `languages/` kopiert und eingebettet.
-- Einrichtungsassistent: `SetupWizardWindow` arbeitet mit einer privaten Kopie und einem separaten Settings-Entwurf. `MainWindow.Wizard` nutzt den vorhandenen Import-Commit und `EngineManager` für die Übernahme und Rücknahme der Engine-Auswahl. Ein Prüflauf ändert keine persistierten Einstellungen. Explizite externe OAuth-/Cloud-Aktionen sind davon ausgenommen.
-- Mapping-Identität und Cache-Pfad: `DriveMapping`.
-- Erlaubte Backends, Buchstaben und Pfade: `MappingValidation`.
-- Mount-Optionen/Explorer-Label und optionale UNC-Identität: `MountArguments`.
-- Aktive/vorherige Engine: `EngineManager` und seine `engine.json`; kein zweites Engine-Feld in Settings.
-- Crypt-Parameter und Tokens: Rclones Konfigurationsdatei. Der Mapping-Umschalter wählt ein vorhandenes Profil.
-- Oberfläche: gemeinsame Grundstile und Farben in `App.xaml`; persistierte Werte werden aus AppSettings geladen.
+- Application version: `Directory.Build.props`.
+- Fixed application paths: `AppPaths`; configurable storage paths: `AppSettings.DefaultCacheDirectory`/`BackupDirectory` and `DriveMapping.CacheDirectory`.
+- Language catalogs: `Core/Languages/*.json`, copied to `languages/` during the build and embedded.
+- Setup wizard: `SetupWizardWindow` works with a private copy and a separate settings draft. `MainWindow.Wizard` uses the existing import commit and `EngineManager` to apply and roll back the engine selection. Reviewing alone does not change persisted settings. Explicit external OAuth/cloud actions are excluded from this guarantee.
+- Mapping identity and cache path: `DriveMapping`.
+- Allowed backends, letters and paths: `MappingValidation`.
+- Mount options/Explorer label and optional UNC identity: `MountArguments`.
+- Active/previous engine: `EngineManager` and its `engine.json`; no second engine field in Settings.
+- Crypt parameters and tokens: Rclone's configuration file. The mapping selector chooses an existing profile.
+- UI: shared base styles and colors in `App.xaml`; persisted values are loaded from AppSettings.
 
-## Mount-Lebenszyklus
+## Mount lifecycle
 
-1. Konfiguration/Mapping validieren und Cloud-Ziel mit `lsjson --stat` als Verzeichnis prüfen.
-2. Belegung des Laufwerksbuchstabens prüfen.
-3. Einen verborgenen Rclone-Prozess mit eigener Konsole und eigenem Windows-Jobobjekt anlegen.
-4. Vor der Ausführung dem Job zuordnen; anschließend den Thread fortsetzen.
-5. Laufwerkserkennung: fester Datenträgermodus mit `GetVolumeInformation` gegen den aus `DriveMapping.Name` abgeleiteten Volumenamen; optionaler Netzwerkmodus zusätzlich mit `WNetGetConnection` gegen die eindeutige UNC-Identität.
-6. Laufenden Prozess überwachen. Erreichbarkeitsprobleme ohne Prozessende löst weiterhin Rclone; keine destruktiven Neustarts auf bloßen Netzwerkwechsel.
-7. Beim Trennen automatische Wiederverbindung deaktivieren und über einen kurzlebigen Signalhelfer Ctrl+C an genau diese Konsole senden. PID und Prozessstartzeit schützen vor PID-Verwechslung.
-8. Falls das Laufwerk nach dem kurzen Startfenster nicht sichtbar ist, die Prozessüberwachung fortführen. Nach 90 Sekunden einen erklärenden Status anzeigen, aber weiter prüfen; später erkannte Mounts automatisch als verbunden melden. Kein erzwungenes Beenden.
+1. Validate configuration/mapping and use `lsjson --stat` to verify that the cloud target is a directory.
+2. Check whether the drive letter is occupied.
+3. Create a hidden Rclone process with its own console and Windows job object.
+4. Assign the process to the job before execution, then resume the thread.
+5. Detect the drive: fixed-disk mode uses `GetVolumeInformation` to compare against the volume name derived from `DriveMapping.Name`; optional network mode additionally uses `WNetGetConnection` to compare against the unique UNC identity.
+6. Monitor the running process. Rclone continues to handle connectivity problems without process exit; no destructive restarts on network changes alone.
+7. When disconnecting, disable automatic reconnection and send Ctrl+C to that exact console via a short-lived signal helper. PID and process start time protect against PID confusion.
+8. If the drive is not visible after the short startup window, continue process monitoring. After 90 seconds, display an explanatory status and keep checking; later detected mounts automatically appear as connected. No forced termination.
 
-Explorer-Anzeigename ist `DriveMapping.Name` (SSOT); keine separate Namenskonfiguration. Im festen Datenträgermodus entfällt die UNC-Anzeige. Im optionalen Netzwerkmodus bleibt sie Windows-bedingt sichtbar. Die Umstellung erfolgt beim nächsten Mount, nicht an laufenden Prozessen.
+The Explorer display name is `DriveMapping.Name` (SSOT); no separate label configuration. Fixed-disk mode omits the UNC display. In optional network mode, Windows still displays the UNC path. Changes take effect on the next mount, not on running processes.
 
-Das Jobobjekt besitzt `KILL_ON_JOB_CLOSE` ausschließlich zur Bereinigung bei einem abnormalen App-Ende. Solange ein Mount nicht beendet ist, verweigert der normale Dispose-Pfad das Schließen seines Jobobjekts. Eine Absturzbereinigung ersetzt weder Upload-Bestätigung noch normale Abschaltung.
+The job object uses `KILL_ON_JOB_CLOSE` exclusively for cleanup after abnormal application termination. While a mount has not exited, the normal Dispose path refuses to close its job object. Crash cleanup replaces neither upload confirmation nor normal shutdown.
 
-## Engine-Austausch
+## Engine replacement
 
-Einzeln gespeicherte Engine-Versionen werden nie am Ort einer fremden Installation verändert. Eine neue Engine gelangt zunächst in Staging, wird geprüft und erst anschließend durch atomaren Austausch der Auswahl aktiviert. Die vorherige Auswahl bleibt zum Rollback erhalten.
+Individually stored engine versions are never modified at the location of another installation. A new engine enters staging, is validated and is activated only by atomically replacing the selection. The previous selection is retained for rollback.
 
-Die Änderungsfreigabe wird vor Staging und erneut vor Aktivierung geprüft. Laufende Prozesse, Verbindungsaufbau und beabsichtigte Wiederverbindungen zählen als aktiv. Der Mount-Dienst prüft gleichzeitig `IsChangingEngine` vor jedem Start. Hauptfensteraktionen werden nacheinander ausgeführt.
+Permission to change the engine is checked before staging and again before activation. Running processes, ongoing connection attempts and intended reconnections count as active. The mount service also checks `IsChangingEngine` before every start. Main-window actions are executed sequentially.
 
-## Konfiguration und Geheimnisse
+## Configuration and secrets
 
-Rclone CLI wird mit strukturierten Argumenten gestartet; keine Shell interpretiert die Werte. Geerbte `RCLONE_*`-Variablen werden entfernt, damit eine fremde Konfiguration z. B. nicht unbeabsichtigt RC aktiviert. Zugangsdaten werden nur gezielt im Kindprozess gesetzt; die App protokolliert sie nicht. UTF-8 ist für stdin/stdout/stderr ausdrücklich eingestellt.
+Rclone CLI is started with structured arguments; no shell interprets the values. Inherited `RCLONE_*` variables are removed to prevent another configuration from inadvertently enabling RC, for example. Credentials are set only in the child process where specifically required; the app does not log them. UTF-8 is explicitly configured for stdin/stdout/stderr.
 
-OneDrive-Neueinrichtung verwendet Rclones `--non-interactive`-Zustandsmaschine. Ein `ConfigStep` ist nur dann abgeschlossen, wenn `State` leer ist und kein Fehler vorliegt. Auswahllisten liefern die tatsächlichen `Value`-Felder, keine angezeigten Ordnungsnummern.
+New OneDrive setup uses Rclone's `--non-interactive` state machine. A `ConfigStep` is complete only when `State` is empty and there is no error. Selection lists return the actual `Value` fields rather than displayed ordinal numbers.
 
-Bei Crypt `--all` schreibt der allgemeine Rclone-Konfigurationsschritt Passwortantworten anders als einige Post-Konfigurationsschritte. Deshalb verwendet die Portierung für `IsPassword` zuerst `rclone obscure -` per stdin. Das Ergebnis wird anschließend im Prozessumfeld als Antwort weitergegeben. Die Konfigurationsdatei erhält zusätzlich Rclones Dateiverschlüsselung. Windows-DPAPI schützt ihren Schlüssel.
+For Crypt `--all`, the general Rclone configuration step writes password answers differently from some post-configuration steps. Therefore, the port first uses `rclone obscure -` via stdin for `IsPassword`. The resulting answer is then passed through the process environment. Rclone file encryption is additionally applied to the configuration file. Windows DPAPI protects its key.
 
-Importe arbeiten auf einer app-eigenen Staging-Kopie. Erst nach erfolgreichem Lesen und Prüfung mindestens eines unterstützten OneDrive-Profils wird ersetzt. Die Quelldatei und sonstige Konfigurationssektionen bleiben unberührt. Vor dem Import werden die bisherige Konfiguration und der zugehörige Schlüssel gemeinsam gesichert.
+Imports operate on an application-owned staging copy. Replacement occurs only after successful reading and validation of at least one supported OneDrive profile. The source file and other configuration sections remain untouched. Before import, the previous configuration and its corresponding key are backed up together.
 
-## Begrenzungen
+## Limitations
 
-- Kein Files-on-Demand-/Offline-Synchronisationsclient und kein allgemeiner Rclone-Commander.
-- Kein automatisches Hochladen des gesamten lokalen OneDrive-Bestands.
-- Keine automatische Bestätigung einer vollständig geleerten Upload-Warteschlange ohne RC.
-- Kein implizites Verschlüsseln bestehender Klartextdateien beim Ändern eines Mappings.
-- Ein erfolgreicher Befehls-/Versionsprobe ist keine vollständige Kompatibilitätszertifizierung.
-- Online-Leistung, Ressourcenverbrauch, Windows-Signale, UI-Skalierung und OAuth benötigen reale Windows-Tests.
+- Not a Files-on-Demand/offline synchronization client or a general Rclone commander.
+- No automatic upload of the entire local OneDrive collection.
+- No automatic confirmation that the upload queue is empty without RC.
+- No implicit encryption of existing plaintext files when changing a mapping.
+- A successful command/version probe is not a complete compatibility certification.
+- Online performance, resource usage, Windows signals, UI scaling and OAuth require real Windows tests.
 
 ## Portable visual themes
 
 ANCHOR VISUAL_THEME_HOST: `MainWindow.VisualTheme.cs` owns the single opt-in WPF backdrop and its lifecycle; Fluent remains the control palette and `ThemePresentation` owns the native caption and catalog access. Built-in JSON resources and portable `themes/*.json` are the visual definitions. AppSettings owns only the selected ID and reduced-motion option. `SettingsArchive` optionally carries the selected imported JSON as `theme.json`; the import transaction never replaces existing preset files and removes newly imported files on failure. Default and high contrast allocate no scene.
+
+## App release checks
+
+ANCHOR APP_RELEASE_CHECK: `AppIdentity` derives the app version and author from assembly metadata, and owns public project URLs. `AppReleaseService` reads GitHub releases, compares numeric three/four-part versions and prereleases, and validates release links. `AppSettings.AutoCheckForUpdates` is the sole persisted preference (default true), included in ordinary settings and ZIP archives. The main window shares the service between startup and About; a tray-only start never opens a notification window until the user opens the main window. No installation or engine changes are performed. The About design and release-check behavior are adapted from the public c2flux project (`AboutForm.cs`, `GitHubUpdateService.cs`, `AppSettings.cs`, `MainForm.cs` and `AppConstants.cs`); the WPF layout uses existing theme resources.

@@ -1,161 +1,150 @@
 # rcloneWinLE
 
-Schlanke native Windows-Anwendung mit .NET 10/WPF für OneDrive-Laufwerksmappings. Ausgewählte Abläufe aus dem bereitgestellten **Rclone UI 3.7.7** wurden nach C# übertragen. Rclone bleibt die separat austauschbare Engine; WinFsp stellt die Windows-Laufwerke bereit.
+A lightweight, portable native Windows application built with .NET 10 and WPF for mounting OneDrive as local drives. Selected workflows from **Rclone UI 3.7.7** have been adapted to C#. Rclone remains the independently replaceable engine, while WinFsp provides the Windows drive integration.
 
-## Projekt bauen und starten
+**Author:** Daniel Capilla (UncleRiot) · [GitHub](https://github.com/UncleRiot/rcloneWinLE) · [Support / issues](https://github.com/UncleRiot/rcloneWinLE/issues) · [Ko-fi](https://ko-fi.com/uncleriot)
 
-Dieses Archiv enthält den **vollständigen Quellcode**, keine bereits kompilierte Anwendung und keine Rclone-Engine. Die Projektmappe `rcloneWinLE.slnx` und das WPF-Startprojekt `rcloneWinLE.csproj` liegen direkt im Projektstamm. Programmquellen liegen direkt daneben; `Core/` enthält das getrennte Kernmodul, `Tests/` die Checks, `Resources/` das Programmsymbol.
+## Getting started
 
-1. Unter Windows mit .NET 10 SDK die Projektmappe `rcloneWinLE.slnx` öffnen bzw. `dotnet build rcloneWinLE.slnx -c Release` ausführen.
-2. Für Laufwerksmappings werden WinFsp und eine verfügbare Rclone-Engine benötigt. Rclone kann in der Anwendung importiert werden.
-3. In **Konten** ein OneDrive-Konto anmelden oder eine vorhandene `rclone.conf` importieren.
-4. In **Laufwerke** ein Mapping anlegen und **Verbinden** wählen.
+The source distribution contains the complete application source, not a compiled application or an Rclone engine. The solution `rcloneWinLE.slnx` and WPF startup project `rcloneWinLE.csproj` are in the project root alongside the application sources. `Core/` contains the separate core module, `Tests/` contains the checks, and `Resources/` contains the application icon.
 
-Offizielle Voraussetzungen:
+1. On Windows with the .NET 10 SDK, open `rcloneWinLE.slnx` or run `dotnet build rcloneWinLE.slnx -c Release`.
+2. Drive mapping requires WinFsp and an available Rclone engine. The application can download or import Rclone.
+3. Under **Accounts**, sign in to a OneDrive account or import an existing `rclone.conf`.
+4. Under **Drives**, add a mapping and select **Connect**.
 
-- .NET Desktop Runtime: https://dotnet.microsoft.com/download/dotnet/10.0
-- WinFsp: https://winfsp.dev/rel/
-- Rclone-Mount-Dokumentation: https://rclone.org/commands/rclone_mount/
+Official prerequisites and documentation:
 
-Der aktuelle Lieferstand ist eine erste Entwicklungsfassung. Release-Build und automatisierte Prüfungen sind durchgeführt; der vollständige Windows-/WinFsp-/OneDrive-Praxistest steht noch aus (siehe `docs/VALIDATION.md`).
+- [.NET Desktop Runtime 10](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [WinFsp](https://winfsp.dev/rel/)
+- [Rclone mount documentation](https://rclone.org/commands/rclone_mount/)
 
-## Funktionen dieser Fassung
+The project is in development. See `docs/VALIDATION.md` for historical build/test results and outstanding Windows, WinFsp and OneDrive acceptance tests. The historical results do not validate the latest source changes.
 
-- Mehrere frei konfigurierbare Laufwerksmappings, Buchstaben A–Z, jeweils eigener Name und eigener Cloud-Unterordner.
-- OneDrive und Rclone Crypt; Crypt-Zugriff zeigt entschlüsselte Dateien. Der Modus ergibt sich aus dem gewählten Profil, nicht aus einer zweiten widersprüchlichen Crypt-Konfiguration.
-- Import des bestehenden Rclone-Konfigurationsformats einschließlich aller Crypt-Passwörter, Salt-/Encoding-/Dateinamensparameter; die Quelldatei wird nicht verändert.
-- Neue OneDrive-Konten über die ursprüngliche Rclone-Konfigurationszustandsmaschine. Anmeldung im Systembrowser; weitere Konto-/Laufwerksfragen erscheinen in WPF.
-- Neue Crypt-Profile mit eigenem OneDrive-Zielordner, Passwort, optionalem Salt sowie Dateinamen-/Ordnernamenoptionen. Ein gefüllter Zielordner wird für die Neueinrichtung abgelehnt. Bestehende Crypt-Daten über ihre vorhandene Konfiguration importieren.
-- Cloud-Ordnerauswahl über die Oberfläche; manuelle Pfadeingabe bleibt möglich.
-- Optionaler VFS-Dateicache: Aus, Minimal, Writes oder Full. Standard ist **Aus**. Bei Aktivierung muss der Benutzer den lokalen Cache-Ordner wählen; Größe und Aufbewahrungsdauer sind einstellbar. Jede Mapping-ID erhält einen eigenen Unterordner.
-- Schreibschutz, Autoverbindung je Mapping, begrenzte Wiederverbindung nach einem Rclone-Prozessabbruch, Windows-Autostart und Tray-Betrieb.
-- Diagnose-Logs je Mount, Versionsanzeige für App, tatsächliche Engine, WinFsp, .NET und Prozessarchitektur.
-- Unabhängige Engine-Updates, Import einer anderen Rclone-Datei und Rückkehr zur vorherigen Engine. Dafür bleiben Konto-Konfiguration, Cache und App getrennt.
+## Features
 
-## Prozesse und Netzwerk
+- Multiple configurable drive mappings, drive letters A–Z, individual labels and cloud subfolders.
+- OneDrive and Rclone Crypt support, with decrypted access to Crypt files. The selected profile determines the mode; there is no second, conflicting Crypt configuration.
+- Import existing Rclone configurations, including Crypt passwords, salts, encoding and filename parameters, without modifying the source file.
+- Create OneDrive accounts using Rclone's original configuration state machine. Sign in through the system browser and complete account and drive selection in WPF.
+- Create Crypt profiles with a dedicated OneDrive target folder, password, optional salt and filename/directory-name options. Nonempty targets are rejected for new Crypt setups; import the original configuration for existing encrypted data.
+- Browse cloud folders or enter paths manually.
+- Optional VFS file cache: Off, Minimal, Writes or Full. Off is the default. When enabled, select a local cache folder and configure size and retention. Each mapping ID has its own subdirectory.
+- Read-only mode, per-mapping automatic connection, bounded reconnection after an Rclone process exits, Windows startup and system tray operation.
+- Per-mount diagnostic logs and version information for the app, active engine, WinFsp, .NET and process architecture.
+- Independent engine updates, import of another Rclone executable and rollback to the previous engine, separate from account configuration, cache and app.
 
-Die Anwendung startet pro verbundenem Laufwerk einen verborgenen `rclone mount`-Prozess. Sie verwendet keine RC-API und keinen dauerhaften HTTP-Webserver. Der eingebaute Rclone-OAuth-Ablauf kann **während der Browseranmeldung** einen vorübergehenden lokalen Callback-Listener öffnen. Das ist kein dauerhaft laufendes Verwaltungsinterface.
+## Processes and networking
 
-Bestehende aktive Mount-Prozesse bleiben bei einer Netzwerkunterbrechung erhalten; Rclone übernimmt seine Verbindungswiederholungen. Wenn ein Prozess beendet wurde und Wiederverbinden aktiviert ist, versucht die App maximal fünf Neustarts mit wachsendem Abstand. Fehler und ausgeschöpfte Versuche erscheinen am Mapping.
+The application starts a hidden `rclone mount` process for each connected drive. It does not use the RC API or a permanent HTTP server. Rclone's built-in OAuth flow may open a temporary local callback listener **during browser sign-in**. This is not a continuously running management interface.
 
-Ein Windows-Jobobjekt räumt eigene Mount-Prozesse bei einem abnormalen App-Ende auf. Das ist Absturzbereinigung, keine garantierte verlustfreie Abschaltung. Normales **Trennen/Beenden** sendet Ctrl+C in die private Rclone-Konsole und fällt bei Timeout nicht auf erzwungenes Beenden zurück.
+Active mount processes remain running during a network interruption; Rclone handles its own connection retries. If a process exits and reconnection is enabled, the app attempts up to five restarts with increasing delays. Errors and exhausted retries are shown on the mapping.
 
-## Schreibcache und sicheres Trennen
+A Windows job object cleans up the application's own mount processes if the app terminates abnormally. This is crash cleanup, not a guarantee of lossless shutdown. Normal **Disconnect/Exit** sends Ctrl+C to the private Rclone console and does not resort to forced termination on timeout.
 
-Dateicache **Aus** benötigt weiterhin Arbeitsspeicher und Metadaten. Manche Anwendungen benötigen für Schreibzugriffe Writes oder Full. Der VFS-Cache einer Crypt-Verbindung enthält entschlüsselte Inhalte; ein verschlüsselter Cloud-Ordner bedeutet nicht, dass der lokale Cache ebenfalls verschlüsselt ist.
+## Write cache and safe disconnection
 
-Die Cache-Größe ist ein Zielwert. Geöffnete Dateien oder noch ausstehende Uploads können ihn überschreiten. Das Ende eines Explorer-Kopiervorgangs oder eines Rclone-Prozesses bestätigt nicht, dass alle Schreibcache-Daten bereits bei OneDrive angekommen sind.
+Disabling the file cache still requires memory and metadata. Some applications require Writes or Full for write access. A Crypt connection's VFS cache contains decrypted data; encrypting the cloud folder does not encrypt the local cache.
 
-Vor dem Trennen offene Dateien schließen und Übertragungen auslaufen lassen. Ohne RC-Schnittstelle bestätigt diese App den Upload-Abschluss nicht automatisch. Cache-Dateien werden beim Trennen, Entfernen eines Mappings oder Engine-Wechsel niemals gelöscht. Noch ausstehende VFS-Daten brauchen dieselbe Konfiguration, Mapping-ID und denselben Cache zur Fortsetzung. Bei Unsicherheit App im Tray weiterlaufen lassen.
+The cache size is a target. Open files or pending uploads can exceed it. Completion of an Explorer copy operation or termination of an Rclone process does not confirm that all cached writes have reached OneDrive.
 
-## Konfiguration und Schutz
+Close open files and allow transfers to complete before disconnecting. Without the RC interface, this application does not automatically confirm upload completion. Cache files are never deleted when disconnecting, removing a mapping or switching engines. Pending VFS data requires the same configuration, mapping ID and cache to resume. If uncertain, leave the app running in the tray.
 
-Eigene Daten liegen neben `rcloneWinLE.exe`. Der Programmordner muss für den ausführenden Windows-Benutzer beschreibbar sein; WinFsp und Windows-Autostart bleiben systemseitig installiert bzw. registriert. Die bisherigen Daten aus `%LOCALAPPDATA%\rcloneWinLE` werden beim ersten Start in die neue Struktur kopiert. Der alte Datenbestand wird nicht automatisch gelöscht.
+## Configuration and protection
 
-| Pfad | Inhalt |
+Application data is stored beside `rcloneWinLE.exe`. The program directory must be writable by the Windows user running the application. WinFsp and Windows startup registration remain system-managed. Existing data from `%LOCALAPPDATA%\rcloneWinLE` is copied into the new structure on first startup; the old data is not automatically deleted.
+
+| Path | Contents |
 |---|---|
-| `settings/settings.json` | Mappings und App-Einstellungen; ohne Kontopasswörter |
-| `config/rclone.conf` | Original-Rclone-Konfiguration, mit Rclone verschlüsselt |
-| `config/password.dpapi` | Konfigurationsschlüssel, durch Windows-DPAPI an diesen Benutzer gebunden |
-| `engines/engine.json` | Aktive und vorherige Engine-Auswahl |
-| `engines/v<Version>-<Hash>/` | Unabhängig verwaltete Engine-Dateien |
-| `languages/` | Deutsche und englische Sprachdateien (englischer Fallback eingebettet) |
-| `logs/` | Begrenzte, rotierende Mount-Logs |
-| `cache/` | Standard-Cache, frei änderbar; zusätzlich pro Mapping einstellbar |
-| `backups/` | Standard-Backup-Pfad, frei änderbar; Konfiguration/DPAPI, Einstellungen, Mapping-Historie |
+| `settings/settings.json` | Mappings and application settings, without account passwords |
+| `config/rclone.conf` | Original Rclone configuration, encrypted using Rclone |
+| `config/password.dpapi` | Configuration key protected by Windows DPAPI for the current user |
+| `engines/engine.json` | Active and previous engine selection |
+| `engines/v<Version>-<Hash>/` | Independently managed engine files |
+| `languages/` | English and German catalogs (embedded English fallback) |
+| `logs/` | Bounded, rotating mount logs |
+| `cache/` | Default cache, configurable globally and per mapping |
+| `backups/` | Configurable default backup location; configuration/DPAPI, settings and mapping history |
+| `themes/` | Imported visual theme definitions |
 
-Bei der interaktiven Ersteinrichtung erscheint zuerst die Auswahl zwischen neuer Einrichtung und ZIP-Wiederherstellung. Der Assistent startet nur bei neuer Einrichtung und kann jederzeit unter Einstellungen geöffnet werden. Sechs Seiten: Allgemeines, Engine/WinFsp, Konten/Crypt, Speicherorte, Laufwerke, Abschluss. Vorhandene Werte werden übernommen. Die lokale Entwurfskonfiguration und eine ggf. neue Engine bleiben bis zur Bestätigung getrennt; ein reiner Prüflauf schreibt keine Einstellungen. Microsoft-Anmeldung und das Anlegen eines Crypt-Ziels können externe Auswirkungen haben, die sich nicht durch Verwerfen des lokalen Entwurfs rückgängig machen lassen. Änderungen an der Konfiguration erfordern getrennte Laufwerke; reine Prüfung ist bei verbundenen Laufwerken möglich.
+On interactive first startup, choose new setup or ZIP recovery. The wizard runs for new setup and can also be opened from Settings at any time. Its six pages cover General, Engine/WinFsp, Accounts/Crypt, Storage locations, Drives and Completion. Existing values are prefilled. The local configuration draft and any newly prepared engine remain separate until confirmation; reviewing without saving does not write settings. Microsoft sign-in and creating a Crypt target can have external effects that cannot be undone by discarding the local draft. Configuration changes require disconnected drives; review is possible while drives are connected.
 
-Bestehende Cache-Pfade bleiben unverändert. Backups werden in privaten Unterverzeichnissen des gewählten Backup-Pfads abgelegt (Windows-ACL-Unterstützung erforderlich). Der Standard-Cache-Pfad und der Backup-Pfad werden als Teil der App-Einstellungen exportiert. Das Verschieben des Programmverzeichnisses auf einen anderen Benutzer/Computer macht den DPAPI-Schlüssel nicht portabel; hierfür den kennwortgeschützten Export mit Zugangsdaten verwenden.
+Existing cache paths are preserved. Backups are stored in private subdirectories of the selected backup location (Windows ACL support required). The default cache and backup paths are included in settings exports. Moving the application directory to another user or computer does not make the DPAPI key portable; use the password-protected export with credentials instead.
 
-Die Datenordner besitzen eingeschränkte Benutzerrechte. Der Konfigurationsschlüssel wird weder als Klartextdatei noch im Kommandozeilentext gespeichert. Die App schreibt Konfigurationsausgaben und Passwörter nicht in ihre Logs. Rclone-Mount-Logs können Datei- und Ordnernamen enthalten.
+Data directories have restricted user permissions. The configuration key is not stored in a plaintext file or passed in command-line text. The app does not log configuration output or passwords. Rclone mount logs may contain filenames and directory names.
 
-Ein Import ersetzt die **gesamte app-eigene** Rclone-Konfiguration; es erfolgt keine automatische Zusammenführung. Mappings bleiben bestehen und müssen anschließend auf passende Profilnamen zeigen. Vor dem Austausch werden die bisherige Konfiguration und ihr zugehöriger DPAPI-Schlüssel gemeinsam gesichert. Eine Sicherung ist vollständig, wenn `backup-complete.txt` vorhanden ist. Die Rücksicherung erfordert eine beendete App und denselben Windows-Benutzer: `rclone.conf` und ggf. `password.dpapi` aus derselben Sicherung gemeinsam zurückkopieren; ohne gesicherte Passwortdatei darf keine alte, fremde Passwortdatei aktiv bleiben. DPAPI ist kein geräteunabhängiger Export der Zugangsdaten.
+A raw Rclone configuration import replaces the **entire application-owned** Rclone configuration; it does not merge it automatically. Mappings are retained and must subsequently point to valid profile names. Before replacement, the existing configuration and its DPAPI key are backed up together. A backup is complete when `backup-complete.txt` exists. To restore it manually, exit the app and use the same Windows user: copy `rclone.conf` and, if present, `password.dpapi` from the same backup together. If no password file was backed up, do not leave an unrelated old password file active. DPAPI is not a device-independent credential export.
 
-Ist eine DPAPI-Datei beschädigt oder auf einem anderen Windows-Benutzer nicht mehr entschlüsselbar, ist die Reparatur in dieser Fassung manuell: App beenden, den vollständigen `config`-Ordner sichern, die nicht nutzbare `password.dpapi` aus dem aktiven Ordner entfernen und anschließend die Originalkonfiguration mit ihrem bekannten Passwort neu importieren. Ein unbekannter alter Konfigurationsschlüssel wird dadurch nicht wiederhergestellt.
+If a DPAPI file is damaged or cannot be decrypted by another Windows user, recovery in this version is manual: exit the app, back up the entire `config` directory, remove the unusable `password.dpapi` from the active directory, and import the original configuration again using its known password. This does not recover an unknown previous configuration key.
 
-## Engine-Versionen und Updates
+## Engine versions and updates
 
-**Komponenten** liest die aktive Engine-Version aus `rclone version`; die App-Version stammt aus den kompilierten Projektmetadaten. Eine separat bereitgestellte Engine kann weiterhin importiert werden; das Quellpaket enthält keine vorkompilierte Engine. Ihre Versionsbindung ist unabhängig von der App-Version.
+**Components** reads the active engine version from `rclone version`; the app version comes from compiled project metadata. A separately supplied engine can still be imported. The source package does not contain a precompiled engine. Engine versioning is independent of application versioning.
 
-Ein Erstdownload prüft das offizielle ZIP gegen die per HTTPS gelieferte `SHA256SUMS`-Datei. Das ist eine Integritätsprüfung, keine zusätzliche unabhängige Signaturprüfung. Spätere Updates nutzen Rclones eigenes `selfupdate --stable --output <Staging>` mit dessen Prüflogik. Erst nach erfolgreichen Versions-/Befehlsprüfungen wird auf die neue Datei umgeschaltet; die vorherige Datei bleibt erhalten. Ein Funktionstest kann nicht die Fehlerfreiheit jeder zukünftigen Rclone-Version garantieren.
+The initial download verifies the official ZIP against the `SHA256SUMS` file obtained via HTTPS. This is an integrity check, not an additional independent signature verification. Later updates use Rclone's own `selfupdate --stable --output <Staging>` and its verification logic. The new file is activated only after successful version and command checks; the previous file is retained. A functional probe cannot guarantee that every future Rclone version is free of defects.
 
-Updates und Konfigurationsänderungen werden gesperrt, solange Mounts laufen oder Wiederverbindungen angefordert sind. Es gibt keinen automatischen Hintergrund-Updater.
+Updates and configuration changes are blocked while mounts are running or reconnections are pending. There is no automatic background updater for the engine.
 
-## Aus Quellcode bauen
+Under **Settings → About rcloneWinLE**, the app displays author Daniel Capilla (UncleRiot), project links, version information and third-party licenses. Automatic app update checks are enabled by default and query GitHub releases at startup and when opening About. They are independent of engine updates and can be disabled or triggered manually. An update notification links to the release page; it does not install anything automatically. Tray startup does not open an additional window.
 
-Voraussetzung ist das .NET-10-SDK. Die Projekte verwenden keine zusätzlichen NuGet-Bibliotheken; benötigt werden die offiziellen .NET-/WindowsDesktop-Referenzpakete. Für WPF wird Windows zur Ausführung benötigt; ein Build ist mit Windows-Targeting auch auf Linux möglich.
+## Building from source
+
+The .NET 10 SDK is required. WPF requires Windows at runtime; Windows targeting also permits building on Linux. The projects use the official .NET/WindowsDesktop reference packages and SharpZipLib for AES ZIP support.
 
 ```powershell
 dotnet build rcloneWinLE.slnx -c Release
-dotnet run --project Tests/rcloneWinLE.Checks -c Release
-# Zusätzlich echte Rclone-Konfigurationsprüfungen, ohne Cloud-Konto:
-dotnet run --project Tests/rcloneWinLE.Checks -c Release -- --rclone C:\Tools\rclone.exe
-# Veröffentlichte Windows-x64-Anwendung:
+dotnet run --project Tests/rcloneWinLE.Checks.csproj -c Release
+# Additional real Rclone configuration checks, without a cloud account:
+dotnet run --project Tests/rcloneWinLE.Checks.csproj -c Release -- --rclone C:\Tools\rclone.exe
+# Publish the Windows x64 application:
 .\scripts\publish.ps1 -RcloneEngine C:\Tools\rclone.exe
 ```
 
-Alternativ `rcloneWinLE.slnx` mit einer .NET-10-fähigen Visual-Studio-Version öffnen. `rcloneWinLE.csproj` im Projektstamm ist das Startprojekt. Bei einem eigenen Build lässt sich die Engine unter **Einstellungen → Komponenten** laden/importieren, wenn keine Bootstrap-Engine mitkopiert wurde.
+Alternatively, open `rcloneWinLE.slnx` in a Visual Studio version that supports .NET 10. `rcloneWinLE.csproj` in the project root is the startup project. If a bootstrap engine was not copied into a custom build, download or import the engine under **Settings → Components**.
 
-Architektur und Herkunft: `docs/ARCHITECTURE.md`, `docs/PORTING.md`, `NOTICE.txt` und `licenses/`.
+For architecture and provenance, see `docs/ARCHITECTURE.md`, `docs/PORTING.md`, `NOTICE.txt` and `licenses/`.
 
-### OneDrive-Laufwerksidentifikation (Korrektur)
+### OneDrive drive identification
 
-Bei erneuter Anmeldung zeigt der Dialog die von Rclone gelieferten vollständigen
-Drive-IDs neben den Laufwerksnamen. Die vorhandene `drive_id` wird aus der lokalen
-Konfiguration vor Beginn der Anmeldung gelesen und – falls angeboten – vorausgewählt.
-Eine abweichende Auswahl erfordert ausdrückliche Bestätigung. Die vom Rclone-Backend
-im nächsten Schritt gelieferte Laufwerks-URL bleibt vor dem Abschluss sichtbar.
-Eine Drive-ID identifiziert ein Drive, nicht zwingend dessen menschlichen Besitzer.
+When signing in again, the dialog displays full drive IDs returned by Rclone alongside drive names. The existing `drive_id` is read from the local configuration before authentication and preselected if offered. A different selection requires explicit confirmation. The drive URL returned by the Rclone backend in the next step remains visible before completion. A drive ID identifies a drive, not necessarily its human owner.
 
-### Explorer-Anzeige und späte Laufwerkseinbindung
+### Explorer display and delayed mounting
 
-Der vorhandene Mapping-Anzeigename ist die einzige Quelle für den sichtbaren
-Volumenamen. Standard ist die Darstellung als fester Datenträger, z. B.
-`OneDrive (O:)` ohne Netzwerk-UNC. Optional kann je Mapping die vorherige
-Darstellung als Netzlaufwerk eingeschaltet werden; dann zeigt Windows zusätzlich
-den UNC-Pfad an. Der Netzwerkmodus nutzt weiterhin eine eindeutige Share-ID.
+The mapping label is the single source of truth for the visible volume name. The default is a fixed disk, for example `OneDrive (O:)`, without a network UNC path. The previous network-drive display can be enabled per mapping; Windows then also displays the UNC path. Network mode retains a unique share ID.
 
-Ein Rclone-Prozess, dessen Einbindung nach 30 Sekunden noch nicht sichtbar ist,
-wird weiter auf denselben Mount überwacht. Nach 90 Sekunden informiert der
-Status über die ausstehende Einbindung, ohne den Prozess zu beenden. Der spätere
-Erfolg wird automatisch erkannt. Kein Anspruch auf gemessene Zeitersparnis.
+If a mount is not visible after 30 seconds, the same Rclone process continues to be monitored. After 90 seconds, the status explains that the mount is still pending without stopping the process. Later success is detected automatically. No measured time savings are claimed.
 
-Die Rclone-Meldung zu nicht unterstützten Symlinks wird nicht blind durch
-`--links` umgangen, da die semantischen Auswirkungen geprüft werden müssten.
-Für OneDrive empfiehlt Rclone bei Schreibzugriffen den Cachemodus Writes/Full;
-bestehende Nutzereinstellungen werden nicht eigenmächtig geändert.
+Rclone's unsupported-symlink warning is not blindly bypassed with `--links`, because the semantic consequences would need to be checked. For OneDrive write access, Rclone recommends Writes or Full cache mode; existing user settings are not changed without consent.
 
-## Crypt-Profil prüfen (Diagnose)
+## Reviewing a Crypt profile (diagnostics)
 
-Unter **Konten** beim bestehenden Crypt-Profil **Crypt prüfen** wählen.
-Die App liest die verschlüsselte, intern verwendete `rclone.conf` mit dem geschützten Windows-Schlüssel über die Rclone-Engine aus und zeigt nur Crypt-Ziel sowie Dateinamen-/Ordnernamenmodus an. Fehlende Felder werden als Rclone-Standards `standard` und `true` ausgewiesen. Geheimnisse werden nicht angezeigt.
+Under **Accounts**, select **Review Crypt** for an existing Crypt profile. The app reads its encrypted internal `rclone.conf` through the Rclone engine using the protected Windows key and displays only the Crypt target and filename/directory-name modes. Missing fields are shown using the Rclone defaults `standard` and `true`. Secrets are not displayed.
 
-Für eine vorhandene Linux-Konfiguration müssen die Einstellungen exakt übereinstimmen; z. B. `obfuscate` und `false`, wenn dort so gesetzt. Vor einer Änderung alle Mounts trennen. **Änderungen speichern** fordert eine Bestätigung und erstellt eine Sicherung von `rclone.conf` und DPAPI-Schlüssel. Nur `filename_encryption` und `directory_name_encryption` werden aktualisiert; Crypt-Passwort, Salt und Ziel bleiben erhalten. Die App vergleicht anschließend alle anderen ursprünglichen Felder. Cloud-Dateien werden dabei nicht konvertiert. Die Linux-Konfiguration wird nicht geschrieben.
+For an existing Linux configuration, the settings must match exactly, for example `obfuscate` and `false` if configured there. Disconnect all mounts before making changes. **Save changes** requires confirmation and backs up `rclone.conf` and the DPAPI key. Only `filename_encryption` and `directory_name_encryption` are updated; the Crypt password, salt and target are preserved. The app then compares all other original fields. Cloud files are not converted, and the Linux configuration is not written to.
 
-## Vereinfachte Bedienung (UI)
+## User interface
 
-- **Erststart:** Neue Einrichtung oder Sicherung wiederherstellen. ZIP-Import mit optionalen Zugangsdaten und Exportpasswort; bei fehlender Engine kann Rclone für die Wiederherstellung eingerichtet werden. Nach erfolgreichem Import ist kein regulärer Assistent nötig. Fehlende Komponenten werden unter Komponenten angezeigt. Der normale Assistent enthält keinen ZIP-Import; dieser bleibt unter Sicherheit & Sicherung verfügbar.
+- **First startup:** New setup or restore a backup. ZIP import supports optional credentials and an export password. If the engine is missing, Rclone can be configured for recovery. Successful import does not require the regular wizard. Missing components are shown under Components. The regular wizard does not include ZIP import; it remains available under Security & backup.
+- **Drives:** Connect, disconnect or open a drive in Explorer directly from its row. Edit, test and remove are in the three-dot menu. Colored drive/status icons and a lock indicate connection and Crypt status.
+- **Accounts:** Sign in to a new OneDrive account or import an existing `rclone.conf`. Reauthorization or Crypt review is available directly in the relevant profile row.
+- **Settings:** General, Storage locations, Security & backup, Components, Diagnostics, Setup wizard and About rcloneWinLE.
+- **Appearance:** Auto (Windows), Light or Dark under Settings → General. Changes apply immediately; in the wizard they are previewed until confirmation. The selection is backed up with other settings.
+- **Drive setup:** Name, letter and account/profile first. Root clears the cloud folder field to use the entire OneDrive or Crypt profile. Cache, automatic connection, network display and read-only mode are under Advanced settings.
+- The UI redesign preserves the mapping data model, encryption parameters, stored settings and engine control.
 
-- **Laufwerke:** Laufwerk direkt in seiner Zeile verbinden, trennen oder im Explorer öffnen; Bearbeiten, Prüfen und Entfernen im Drei-Punkte-Menü. Farbige Laufwerks- und Statussymbole sowie ein Schloss kennzeichnen Verbindung und Crypt.
-- **Konten:** Neues OneDrive-Konto anmelden oder bestehende `rclone.conf` importieren. Die passende Aktion zur erneuten Anmeldung oder Crypt-Prüfung steht direkt in der jeweiligen Profilzeile.
-- **Einstellungen:** Allgemein, Speicherorte, Sicherheit & Sicherung, Komponenten, Diagnose, Einrichtungsassistent und Über rcloneWinLE.
-- **Darstellung:** Auto (Windows), Hell oder Dunkel unter Einstellungen → Allgemein. Sofortige Übernahme, im Wizard nur als Vorschau bis zur Bestätigung. Die Auswahl wird mit den übrigen Einstellungen gesichert.
-- **Laufwerk einrichten:** Name, Buchstabe und Konto/Profil zuerst. „Root“ leert das Cloud-Ordnerfeld, damit das gesamte OneDrive bzw. Crypt-Profil verwendet wird. Cache, automatische Verbindung, Netzwerkdarstellung und Schreibschutz sind unter „Erweiterte Einstellungen“ erreichbar.
-- Die Mapping-Datenstruktur, Verschluesselungsparameter, gespeicherte Einstellungen und Engine-Ansteuerung bleiben unveraendert.
-- **Build:** Die mitgelieferte EXE im Ordner `app/` stammt aus dem vorangegangenen Build und enthaelt die UI-Aenderungen noch nicht. Fuer deren Nutzung unter Windows die Projektmappe unter `rcloneWinLE/` neu bauen bzw. publishen. Windows-Build und funktionale WPF-Pruefung konnten in dieser Umgebung nicht erfolgen.
+Historical packaging note: the earlier bundled executable under `app/` predates the UI redesign. To use the updated UI on Windows, rebuild or publish the current source. See the validation document for outstanding Windows checks.
 
-### Dialoge und Darstellung (0.7.4.4)
+### Dialogs and appearance (0.7.4.4)
 
-- Anwendungseigene Dialoge verwenden das gewählte WPF-Theme (Hell, Dunkel oder Auto) und die zentralen Sprachkataloge. Die lokale Datei- und Ordnerauswahl verwendet ausschließlich die nativen Windows-Standarddialoge über AppPathPicker. Windows steuert deren Darstellung; sie kann vom erzwungenen App-Theme abweichen.
-- Browser-, Windows-UAC- und Installer-Dialoge werden von externen Prozessen dargestellt und nicht durch das App-Theme gesteuert.
+- Application-owned dialogs use the selected WPF theme (Light, Dark or Auto) and centralized language catalogs. Local file and folder selection uses only native Windows dialogs through AppPathPicker. Windows controls their appearance, which may differ from the forced application theme.
+- Browser, Windows UAC and installer dialogs are displayed by external processes and are not controlled by the application theme.
 
-### Sprache und portable Einstellungen (0.7.2.0)
+### Language and portable settings
 
-- `Core/Languages/en.json` und `Core/Languages/de.json` enthalten die zentralen Anwendungstexte. Englisch ist der Fallback pro Schlüssel. Neue Schlüssel zuerst im englischen Katalog definieren, dann übersetzen; Platzhalter müssen identisch sein. Die Kataloge werden als Core-Ressourcen eingebettet. `L.Text` und `LocExtension` nutzen dieselbe Quelle. Die Sprache wird vor dem Start der WPF-Oberfläche geladen; Änderungen der Sprache werden sofort angewendet und automatisch gespeichert. Die übrigen Startoptionen werden weiterhin über die Speichern-Schaltfläche übernommen.
-- Einstellungen → Sicherheit & Sicherung: ZIP mit allen gespeicherten App-Einstellungen und Mappings (inklusive IDs, Cache-/Startoptionen und Sprache). Optional AES-256-ZIP-Passwort; bei Konten und Schlüsseln zwingend. Der Export ist bei aktiven Mounts möglich; für den Import müssen alle Laufwerke getrennt sein. Ein Export ohne Konten enthält keine Rclone-Konfiguration oder Schlüssel. Engine-Auswahl und -Dateien, Cache-Inhalte, Logs und Sicherungshistorie bleiben lokal. Lokale Pfade nach einem Gerätewechsel prüfen.
-- Ein Import ersetzt die App-Einstellungen; die Rclone-Konfiguration wird nur bei ausdrücklich gewählter Kontowiederherstellung ersetzt. Vorher alle Laufwerke trennen. Zum Prüfen einer importierten Kontokonfiguration muss eine Rclone-Engine eingerichtet sein. Der Rclone-Konfigurationsschlüssel wird nicht als DPAPI-Ciphertext übertragen, sondern nur innerhalb des AES-ZIP; beim Import wird er wieder für den Zielbenutzer geschützt. Keine Weitergabe des ZIP-Passworts an Rclone. Bei Fehlern werden die vorherige Konfiguration, Einstellungen und Autostart nach Möglichkeit zurückgesetzt; lokale Sicherungen bleiben erhalten.
-- ZIP-AES: SharpZipLib 1.4.2 (MIT), https://www.nuget.org/packages/SharpZipLib/1.4.2. Externe Rclone-/Windows-Meldungen, Protokollwerte, Benutzernamen, Pfade und Beschriftungen externer Systemdialoge sind nicht Teil des App-Sprachkatalogs.
+- `Core/Languages/en.json` and `Core/Languages/de.json` contain centralized application strings. English is the per-key fallback. Define new keys in the English catalog first, then translate them; placeholders must match. Catalogs are embedded as Core resources. `L.Text` and `LocExtension` use the same source. Language is loaded before the WPF UI starts; language changes apply immediately and are saved automatically. Startup and behavior checkboxes also save immediately (since 0.7.3.6).
+- Settings → Security & backup: ZIP containing saved app settings and mappings (including IDs, cache/startup options and language). Optional AES-256 ZIP password; mandatory when including accounts and keys. Export works with active mounts; import requires all drives to be disconnected. An export without accounts contains no Rclone configuration or keys. Engine selection/files, cache contents, logs and backup history stay local. Review local paths when moving to another device.
+- An import replaces app settings; Rclone configuration is replaced only if account restoration is explicitly selected. Disconnect all drives first. A configured Rclone engine is required to validate an imported account configuration. The Rclone configuration key is transported only within the AES ZIP, not as DPAPI ciphertext, and is protected again for the target user on import. The ZIP password is never passed to Rclone. On failure, the previous configuration, settings and startup registration are restored where possible; local backups are retained.
+- ZIP AES: [SharpZipLib 1.4.2 (MIT)](https://www.nuget.org/packages/SharpZipLib/1.4.2). External Rclone/Windows messages, protocol values, usernames, paths and external system-dialog captions are not part of the app language catalog.
 
 ### Visual themes (Portable Theme Toolkit)
 

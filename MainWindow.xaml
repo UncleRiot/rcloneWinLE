@@ -60,7 +60,7 @@
         </Style>
         <Style x:Key="SettingsHeading" TargetType="TextBlock"><Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,10"/></Style>
         <Style x:Key="SectionLabel" TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,12,0,5"/></Style>
-        <Style x:Key="NoteText" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/><Setter Property="Margin" Value="0,5,0,5"/></Style>
+        <Style x:Key="NoteText" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/><Setter Property="Margin" Value="0,5,0,5"/></Style>
     </Window.Resources>
     <!-- ANCHOR VISUAL_THEME_HOST: one backdrop beneath existing native WPF controls. -->
     <Grid x:Name="VisualThemeHost">
@@ -165,7 +165,7 @@
             <TabItem x:Name="SettingsTab">
                 <TabItem.Header><StackPanel Orientation="Horizontal"><Path Style="{StaticResource SmallIcon}" Data="{StaticResource SettingsIcon}" Margin="0,0,6,0"/><TextBlock Text="{loc:Loc Settings}"/></StackPanel></TabItem.Header>
                 <!-- ANCHOR SETTINGS_GROUPS: one location per setting; controls remain the existing commit targets. -->
-                <TabControl x:Name="SettingsSections" TabStripPlacement="Left" Margin="8" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}" IsEnabled="{Binding IsIdle}">
+                <TabControl x:Name="SettingsSections" SelectionChanged="SettingsSections_SelectionChanged" TabStripPlacement="Left" Margin="8" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}" IsEnabled="{Binding IsIdle}">
                     <TabItem Header="{loc:Loc UiGeneral}" Style="{StaticResource SettingsNavItem}">
                         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="12">
                             <TextBlock Text="{loc:Loc UiGeneral}" Style="{StaticResource SettingsHeading}"/>
@@ -245,20 +245,51 @@
                             <Button Content="{loc:Loc UiOpenWizard}" HorizontalAlignment="Left" Style="{StaticResource AccentButton}" Click="OpenWizard_Click" Margin="0,6,0,0"/>
                         </StackPanel></ScrollViewer>
                     </TabItem>
-                    <TabItem Header="{loc:Loc UiAbout}" Style="{StaticResource SettingsNavItem}">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="12">
-                            <TextBlock Text="{loc:Loc UiAbout}" Style="{StaticResource SettingsHeading}"/>
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                                <TextBlock Text="{loc:Loc AppVersion}" Style="{StaticResource LabelText}"/><TextBlock Grid.Column="1" Text="{Binding AppVersion}" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Row="1" Text="{loc:Loc NetRuntime}" Style="{StaticResource LabelText}"/><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding RuntimeVersion}" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Row="2" Text="{loc:Loc Architecture}" Style="{StaticResource LabelText}"/><TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Architecture}" VerticalAlignment="Center"/>
-                            </Grid>
-                            <TextBlock Text="{loc:Loc AttributionLicenses}" Style="{StaticResource SectionLabel}"/>
-                            <TextBlock Text="{loc:Loc SelectedWorkflowsFromRcloneUi377}" Style="{StaticResource NoteText}"/>
-                            <WrapPanel><Button Content="{loc:Loc OpenLicenseFiles}" Click="Licenses_Click"/><Button Content="{loc:Loc RcloneDocumentation}" Click="RcloneDocs_Click"/></WrapPanel>
-                        </StackPanel></ScrollViewer>
+                    <TabItem x:Name="AboutTab" Header="{loc:Loc UiAbout}" Style="{StaticResource SettingsNavItem}">
+                        <!-- ANCHOR ABOUT_LAYOUT: c2flux-inspired identity, release status, links and support;
+                             retain WPF theme and bounded wrapping, including all third-party attribution. -->
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Margin="12">
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="76"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <!-- ANCHOR ABOUT_AVATAR: bundled Molotov portrait; app icon remains the offline fallback. -->
+                                    <Grid Width="66" Height="66" HorizontalAlignment="Left" VerticalAlignment="Top">
+                                        <Grid.Clip><EllipseGeometry Center="33,33" RadiusX="33" RadiusY="33"/></Grid.Clip>
+                                        <Image Source="Resources/App.ico" Width="48" Height="48"/>
+                                        <Ellipse Stroke="#3989C7" StrokeThickness="1.5">
+                                            <Ellipse.Fill><ImageBrush ImageSource="Resources/Molotov.png" Stretch="UniformToFill"/></Ellipse.Fill>
+                                        </Ellipse>
+                                    </Grid>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{loc:Loc Rclonewinle}" Style="{StaticResource SettingsHeading}" FontSize="20"/>
+                                        <TextBlock TextWrapping="Wrap" FontWeight="SemiBold"><Run Text="{loc:Loc AppAuthor}"/><Run Text=": "/><Run Text="{Binding AppAuthor, Mode=OneWay}"/></TextBlock>
+                                        <TextBlock Text="{Binding AppCopyright}" Style="{StaticResource NoteText}"/>
+                                        <TextBlock TextWrapping="Wrap"><Run Text="{loc:Loc AppVersion}"/><Run Text=": "/><Run Text="{Binding AppVersion, Mode=OneWay}"/></TextBlock>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="{loc:Loc AppUpdates}" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock x:Name="AppUpdateText" Style="{StaticResource NoteText}"/>
+                                <CheckBox x:Name="AppAutoUpdateBox" Content="{loc:Loc AppAutoUpdate}" Click="AppAutoUpdate_Click"/>
+                                <WrapPanel Margin="0,3,0,0">
+                                    <Button x:Name="AppCheckUpdateButton" Content="{loc:Loc CheckForUpdates}" Click="AppCheckUpdate_Click"/>
+                                    <Button x:Name="AppReleaseButton" Content="{loc:Loc AppOpenRelease}" Click="AppRelease_Click" Visibility="Collapsed"/>
+                                </WrapPanel>
+                                <TextBlock Text="{loc:Loc AppProjectLinks}" Style="{StaticResource SectionLabel}"/>
+                                <WrapPanel><Button Content="{loc:Loc AppGitHub}" Click="AppGitHub_Click"/><Button Content="{loc:Loc AppHelp}" Click="AppHelp_Click"/><Button Content="{loc:Loc AppSupport}" Click="AppSupport_Click"/></WrapPanel>
+                                <TextBlock Text="{loc:Loc AppFreeSupport}" Style="{StaticResource NoteText}"/>
+                                <TextBlock Text="{loc:Loc AppTechnicalInfo}" Style="{StaticResource SectionLabel}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <TextBlock Text="{loc:Loc NetRuntime}" Style="{StaticResource LabelText}"/><TextBlock Grid.Column="1" Text="{Binding RuntimeVersion}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                    <TextBlock Grid.Row="1" Text="{loc:Loc Architecture}" Style="{StaticResource LabelText}"/><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Architecture}" VerticalAlignment="Center"/>
+                                </Grid>
+                                <TextBlock Text="{loc:Loc AttributionLicenses}" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="{loc:Loc SelectedWorkflowsFromRcloneUi377}" Style="{StaticResource NoteText}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{loc:Loc AppToolkitAttribution}" Style="{StaticResource NoteText}"/>
+                                <WrapPanel><Button Content="{loc:Loc OpenLicenseFiles}" Click="Licenses_Click"/><Button Content="{loc:Loc RcloneDocumentation}" Click="RcloneDocs_Click"/></WrapPanel>
+                            </StackPanel>
+                        </ScrollViewer>
                     </TabItem>
                 </TabControl>
             </TabItem>

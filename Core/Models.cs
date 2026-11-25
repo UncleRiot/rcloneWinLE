@@ -52,6 +52,7 @@ public sealed class AppSettings
     // ANCHOR BACKUP_LOCATION: empty means the portable default.
     public string BackupDirectory { get; set; } = "";
     public string DefaultCacheDirectory { get; set; } = "";
+    public bool AutoCheckForUpdates { get; set; } = true;
     public bool StartWithWindows { get; set; }
     public bool StartMinimized { get; set; }
     public bool CloseToTray { get; set; } = true;

@@ -28,6 +28,7 @@ internal static class Program
         {
             CheckModels();
             CheckSettings();
+            CheckAppReleases();
             CheckLocalizationAndArchives();
             CheckDriveRows();
             await CheckProcessRunnerAsync();
@@ -88,6 +89,29 @@ internal static class Program
         Check(MountArguments.Build(mapping, "config", "log").Contains("--network-mode"), "Optional network-mode is explicit");
         mapping.DriveLetter = "A";
         Check(MappingValidation.Validate(mapping, []).Count == 0, "All A-Z drive letters may be configured when free");
+    }
+
+    private static void CheckAppReleases()
+    {
+        using var published = JsonDocument.Parse("""
+            [
+              {"tag_name":"v0.7.4.9","html_url":"https://github.com/UncleRiot/rcloneWinLE/releases/tag/v0.7.4.9"},
+              {"tag_name":"v0.7.4.10-beta.2","body":"New features","html_url":"https://github.com/UncleRiot/rcloneWinLE/releases/tag/v0.7.4.10-beta.2"},
+              {"tag_name":"v0.7.4.10-beta.11","body":"Newer preview","html_url":"https://example.org/unsafe"},
+              {"tag_name":"v0.7.5.0","draft":true}
+            ]
+            """);
+        var result = AppReleaseService.SelectLatest(published.RootElement, new Version(0, 7, 4, 9));
+        Check(result is { IsNewer: true, Version: "0.7.4.10-beta.11", Notes: "Newer preview" } && result.Url == AppIdentity.ReleasesUrl,
+            "App release lookup compares four components and numeric prereleases, ignores drafts and rejects untrusted links");
+        Check(AppReleaseService.SelectLatest(published.RootElement, new Version(0, 7, 4, 10)) is { IsNewer: false },
+            "Stable version sorts above its prereleases");
+        using var empty = JsonDocument.Parse("[]");
+        Check(AppReleaseService.SelectLatest(empty.RootElement, new Version(0, 7, 4, 7)) is null,
+            "A repository without releases is distinct from an update-check error");
+        Check(SettingsStore.Deserialize("{}"u8.ToArray()).AutoCheckForUpdates, "Existing settings default to automatic app update checks");
+        Check(!SettingsStore.Deserialize(SettingsStore.Serialize(new AppSettings { AutoCheckForUpdates = false })).AutoCheckForUpdates,
+            "Disabled update check survives settings serialization");
     }
 
     private static void CheckSettings()
@@ -212,14 +236,14 @@ internal static class Program
         try
         {
             AppSettings settings = new() { Language = "de", Theme = AppTheme.Dark, StartWithWindows = true, StartMinimized = true,
-                CloseToTray = false, BackupDirectory = Path.Combine(dir, "backups"), DefaultCacheDirectory = Path.Combine(dir, "cache"),
+                CloseToTray = false, AutoCheckForUpdates = false, BackupDirectory = Path.Combine(dir, "backups"), DefaultCacheDirectory = Path.Combine(dir, "cache"),
                 Mappings = [new() { RemoteName = "OneDrive", AutoConnect = true }] };
             string plain = Path.Combine(dir, "plain.zip");
             using var settingsOnly = new PortableSettings(settings, null, null);
             SettingsArchive.Write(plain, settingsOnly, null);
             using var restored = SettingsArchive.Read(plain, null);
             Check(restored.Config is null && restored.Key is null && restored.Settings.Language == "de" && restored.Settings.Theme == AppTheme.Dark &&
-                restored.Settings.StartWithWindows && restored.Settings.StartMinimized && !restored.Settings.CloseToTray &&
+                restored.Settings.StartWithWindows && restored.Settings.StartMinimized && !restored.Settings.CloseToTray && !restored.Settings.AutoCheckForUpdates &&
                 restored.Settings.Mappings[0].Id == settings.Mappings[0].Id && restored.Settings.Mappings[0].AutoConnect &&
                 restored.Settings.BackupDirectory == settings.BackupDirectory && restored.Settings.DefaultCacheDirectory == settings.DefaultCacheDirectory,
                 "Plain settings archive preserves language, appearance, startup behavior and mapping identity without credentials");

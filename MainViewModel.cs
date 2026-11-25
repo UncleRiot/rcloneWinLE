@@ -79,7 +79,9 @@ public sealed class MainViewModel : ObservableObject
     public string ConfigProtection { get => _configProtection; set => Set(ref _configProtection, value); }
     private string _updateStatus = L.Text("UpdatesAreCheckedOnlyOnRequest");
     public string UpdateStatus { get => _updateStatus; set => Set(ref _updateStatus, value); }
-    public string AppVersion => typeof(MainViewModel).Assembly.GetName().Version?.ToString(4) ?? L.Text("Unknown");
+    public string AppVersion => AppIdentity.CurrentVersion.ToString(4);
+    public string AppAuthor => AppIdentity.Author;
+    public string AppCopyright => AppIdentity.Copyright;
     public string RuntimeVersion => System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription;
     public string Architecture => System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString();
 }

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Restore the circular Molotov author portrait in About as a bundled image, with the application icon behind it as a fallback.
+
+## 0.7.4.8
+
+- Fix the About tab XAML build error (MC3072): use the settings TabControl SelectionChanged event and ignore child selection events.
+
+## 0.7.4.7
+
+- Rework About with the application icon, author and copyright, project/support links and separate technical and attribution sections; wrap long attribution texts.
+- Add a centralized GitHub release check inspired by c2flux, enabled by default, with manual check, version comparison, release notes and browser link. Tray-only startup defers the notification until the window opens.
+- Persist the update preference immediately and include it in the setup wizard and settings archives. Keep app release checks separate from Rclone/WinFsp component updates.
+
 ## 0.7.4.6
 
 - Integrate Portable Theme Toolkit Core and WPF adapter with bundled JSON presets, portable imports, live preview, save/cancel and reduced motion.
