@@ -1,0 +1,33 @@
+<Application x:Class="RcloneWinLE.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" ShutdownMode="OnExplicitShutdown">
+    <Application.Resources>
+        <!-- ANCHOR THEME_STYLES: compact layout setters extend native Fluent controls at startup. -->
+
+        <Style x:Key="CompactWindow" TargetType="Window">
+            <Setter Property="FontFamily" Value="Segoe UI" /><Setter Property="FontSize" Value="12" />
+            <Setter Property="Background" Value="{DynamicResource ApplicationBackgroundBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+        <Style x:Key="CompactButton" TargetType="Button"><Setter Property="FontSize" Value="12" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="9,3" /><Setter Property="MinHeight" Value="28" />
+            <Setter Property="Margin" Value="0,0,6,4" />
+        </Style>
+        <Style x:Key="CompactTextBox" TargetType="TextBox"><Setter Property="FontSize" Value="12" /><Setter Property="Padding" Value="6,3" /><Setter Property="MinHeight" Value="28" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
+        <Style x:Key="CompactPasswordBox" TargetType="PasswordBox"><Setter Property="FontSize" Value="12" /><Setter Property="Padding" Value="6,3" /><Setter Property="MinHeight" Value="28" /></Style>
+        <Style x:Key="CompactComboBox" TargetType="ComboBox"><Setter Property="FontSize" Value="12" /><Setter Property="Padding" Value="5,3" /><Setter Property="MinHeight" Value="28" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
+        <Style x:Key="CompactCheckBox" TargetType="CheckBox"><Setter Property="FontSize" Value="12" /><Setter Property="Margin" Value="0,4,0,4" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
+        <Style x:Key="CompactTextBlock" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap" /></Style>
+        <Style x:Key="LabelText" TargetType="TextBlock"><Setter Property="Margin" Value="0,8,12,6" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+        <Style x:Key="CompactDataGrid" TargetType="DataGrid"><Setter Property="FontSize" Value="12" />
+            <Setter Property="AutoGenerateColumns" Value="False" /><Setter Property="CanUserAddRows" Value="False" />
+            <Setter Property="CanUserDeleteRows" Value="False" /><Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="SelectionMode" Value="Single" /><Setter Property="SelectionUnit" Value="FullRow" />
+            <Setter Property="RowHeight" Value="29" /><Setter Property="ColumnHeaderHeight" Value="28" />
+            <Setter Property="GridLinesVisibility" Value="Horizontal" /><Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorSecondaryBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+            <Setter Property="HeadersVisibility" Value="Column" /><Setter Property="CanUserResizeRows" Value="False" />
+        </Style>
+        <Style x:Key="CompactDataGridCell" TargetType="DataGridCell"><Setter Property="FontSize" Value="12" /><Setter Property="Padding" Value="6,2" /><Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="BorderThickness" Value="0" /></Style>
+        <Style x:Key="CompactTabItem" TargetType="TabItem"><Setter Property="FontSize" Value="12" /><Setter Property="Padding" Value="12,5" /></Style>
+    </Application.Resources>
+</Application>

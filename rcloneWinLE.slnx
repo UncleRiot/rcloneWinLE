@@ -1,0 +1,12 @@
+<Solution>
+  <Project Path="rcloneWinLE.csproj" />
+  <Folder Name="/Modules/">
+    <Project Path="Core/rcloneWinLE.Core.csproj" />
+    <Project Path="ThemeToolkit/Library/PortableThemes.Core/PortableThemes.Core.csproj" />
+    <Project Path="ThemeToolkit/Library/PortableThemes.Wpf/PortableThemes.Wpf.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/rcloneWinLE.Checks.csproj" />
+    <Project Path="ThemeToolkit/Library/PortableThemes.Tests/PortableThemes.Tests.csproj" />
+  </Folder>
+</Solution>

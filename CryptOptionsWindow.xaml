@@ -1,0 +1,34 @@
+<Window Style="{DynamicResource {x:Type Window}}" x:Class="RcloneWinLE.Views.CryptOptionsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="clr-namespace:RcloneWinLE"
+        Title="{loc:Loc RclonewinleReviewCryptSettings}" Width="650" Height="495"
+        MinWidth="560" MinHeight="430" WindowStartupLocation="CenterOwner"
+       >
+    <Grid Margin="22">
+        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="FormPanel">
+                <TextBlock Text="{loc:Loc ReviewCryptConfiguration}" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,9"/>
+                <TextBlock Text="{loc:Loc TheAppReadsTheCurrentProtectedRcloneConfiguration}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,15"/>
+                <TextBlock Text="{loc:Loc Profile}" FontWeight="SemiBold"/>
+                <TextBlock x:Name="ProfileValue" Margin="0,4,0,10"/>
+                <TextBlock Text="{loc:Loc CryptDestination}" FontWeight="SemiBold"/>
+                <TextBox x:Name="TargetValue" IsReadOnly="True" Margin="0,5,0,12"/>
+                <TextBlock Text="{loc:Loc FilenameEncryption}" FontWeight="SemiBold"/>
+                <ComboBox x:Name="FilenameMode" Margin="0,5,0,12" MinHeight="30">
+                    <ComboBoxItem Tag="standard" Content="{loc:Loc StandardEncryptFilenames}"/>
+                    <ComboBoxItem Tag="obfuscate" Content="{loc:Loc ObfuscateObscureFilenames}"/>
+                    <ComboBoxItem Tag="off" Content="{loc:Loc OffDoNotEncryptFilenames}"/>
+                </ComboBox>
+                <CheckBox x:Name="DirectoryMode" Content="{loc:Loc EncryptDirectoryNames}" Margin="0,0,0,11"/>
+                <TextBlock x:Name="DefaultNotice" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,13"/>
+                <TextBlock Text="{loc:Loc ExistingDataIsNotConvertedForExistingCrypt}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            </StackPanel>
+        </ScrollViewer>
+        <TextBlock x:Name="StatusText" Grid.Row="1" TextWrapping="Wrap" Margin="0,10,0,12" Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite"/>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="{loc:Loc Close}" x:Name="CancelButton" Click="CancelClick" MinWidth="100"/>
+            <Button Content="{loc:Loc SaveChanges}" x:Name="SaveButton" Click="SaveClick" IsEnabled="False" MinWidth="160" Margin="8,0,0,0"/>
+        </StackPanel>
+    </Grid>
+</Window>

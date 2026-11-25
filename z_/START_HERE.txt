@@ -1,0 +1,6 @@
+rcloneWinLE – vereinfachte UI
+
+app/     Vorhandene Windows-Anwendung (alter Build, NICHT aktualisiert)
+source/  Vollständige Quellcodebasis einschließlich neuer UI
+
+Für die neue Oberfläche source/rcloneWinLE.slnx öffnen und neu kompilieren. Weitere Hinweise in BUILD_REQUIRED.txt.

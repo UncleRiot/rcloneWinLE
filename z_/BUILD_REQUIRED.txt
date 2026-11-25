@@ -1,0 +1,8 @@
+rcloneWinLE – UI-Vereinfachung (Quellcode)
+
+Die aktualisierte Oberfläche liegt in source/. Die vorhandene EXE unter app/ ist unverändert und enthält diese Änderungen noch NICHT.
+
+Unter Windows: source/rcloneWinLE.slnx in Visual Studio öffnen, Release bauen und die neue App mit ihren Abhängigkeiten bereitstellen.
+.NET Desktop Runtime 10 und WinFsp erforderlich. Keine Änderung an der vorhandenen Windows-Konfiguration oder Linux-Rclone-Installation.
+
+Prüfstatus: XAML-XML, vorhandene benannte Controls, Ereignishandler und ZIP-Integrität geprüft. Kein .NET-SDK in dieser Umgebung; Windows-Build und Praxistest NICHT durchgeführt.

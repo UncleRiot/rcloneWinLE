@@ -1,0 +1,34 @@
+<Window x:Class="RcloneWinLE.Views.CryptOptionsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="rcloneWinLE · Crypt-Einstellungen prüfen" Width="650" Height="495"
+        MinWidth="560" MinHeight="430" WindowStartupLocation="CenterOwner"
+        Background="{StaticResource AppBackground}">
+    <Grid Margin="22">
+        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="FormPanel">
+                <TextBlock Text="Crypt-Konfiguration prüfen" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,9"/>
+                <TextBlock Text="Die App liest die aktuelle, geschützte Rclone-Konfiguration. Passwörter, Salt und Tokens werden nicht angezeigt." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,15"/>
+                <TextBlock Text="Profil" FontWeight="SemiBold"/>
+                <TextBlock x:Name="ProfileValue" Margin="0,4,0,10"/>
+                <TextBlock Text="Crypt-Ziel" FontWeight="SemiBold"/>
+                <TextBox x:Name="TargetValue" IsReadOnly="True" Margin="0,5,0,12"/>
+                <TextBlock Text="Dateinamenverschlüsselung" FontWeight="SemiBold"/>
+                <ComboBox x:Name="FilenameMode" Margin="0,5,0,12" MinHeight="30">
+                    <ComboBoxItem Tag="standard" Content="Standard – Dateinamen verschlüsseln"/>
+                    <ComboBoxItem Tag="obfuscate" Content="Obfuscate – Dateinamen verschleiern"/>
+                    <ComboBoxItem Tag="off" Content="Off – Dateinamen nicht verschlüsseln"/>
+                </ComboBox>
+                <CheckBox x:Name="DirectoryMode" Content="Ordnernamen verschlüsseln" Margin="0,0,0,11"/>
+                <TextBlock x:Name="DefaultNotice" TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,13"/>
+                <TextBlock Text="Bestehende Daten werden nicht konvertiert. Für vorhandene Crypt-Dateien müssen diese Werte mit der ursprünglichen Linux-Konfiguration übereinstimmen. Eine Änderung erfolgt nur nach Bestätigung und Sicherung." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}"/>
+            </StackPanel>
+        </ScrollViewer>
+        <TextBlock x:Name="StatusText" Grid.Row="1" TextWrapping="Wrap" Margin="0,10,0,12" Foreground="{StaticResource ErrorTextBrush}" AutomationProperties.LiveSetting="Polite"/>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Schließen" x:Name="CancelButton" Click="CancelClick" MinWidth="100"/>
+            <Button Content="Änderungen speichern" x:Name="SaveButton" Click="SaveClick" IsEnabled="False" MinWidth="160" Margin="8,0,0,0"/>
+        </StackPanel>
+    </Grid>
+</Window>

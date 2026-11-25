@@ -1,0 +1,131 @@
+<Window x:Class="RcloneWinLE.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="rcloneWinLE" Width="1000" Height="650"
+        MinWidth="840" MinHeight="510" WindowStartupLocation="CenterScreen" Icon="Assets/App.ico"
+        Loaded="Window_Loaded" Closing="Window_Closing">
+    <Grid Margin="16,12,16,12">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <DockPanel Margin="0,0,0,8">
+            <Border DockPanel.Dock="Right" Background="#E9F0FB" CornerRadius="6" Padding="9,5" VerticalAlignment="Center">
+                <TextBlock Foreground="#235EAE"><Run Text="Rclone "/><Run Text="{Binding EngineVersion}" FontWeight="SemiBold"/></TextBlock>
+            </Border>
+            <StackPanel><TextBlock Text="rcloneWinLE" FontSize="21" FontWeight="SemiBold"/>
+                <TextBlock Text="OneDrive als Windows-Laufwerk" Foreground="{StaticResource SecondaryText}" Margin="1,4,0,0"/></StackPanel>
+        </DockPanel>
+        <TabControl Grid.Row="1" x:Name="Tabs" BorderBrush="{StaticResource CardBorder}" Background="White">
+            <!-- SSOT-UX: Aktionen direkt sichtbar, gruppiert nach Kontext und Häufigkeit. -->
+            <TabItem Header="Meine Laufwerke">
+                <Grid Margin="12" IsEnabled="{Binding IsIdle}">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <StackPanel Margin="0,0,0,8">
+                        <TextBlock Text="OneDrive-Laufwerke" FontSize="17" FontWeight="SemiBold"/>
+                        <TextBlock Text="Laufwerk auswählen, verbinden und im Explorer öffnen." Foreground="{StaticResource SecondaryText}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Margin="0,0,0,7">
+                        <WrapPanel>
+                            <Button Content="+ Laufwerk hinzufügen" Click="AddMapping_Click" Style="{StaticResource AccentButton}"/>
+                            <Button Content="Verbinden" Click="Connect_Click" Style="{StaticResource AccentButton}"/>
+                            <Button Content="Trennen" Click="Disconnect_Click"/>
+                            <Button Content="Im Explorer öffnen" Click="OpenDrive_Click"/>
+                            <Button Content="Bearbeiten" Click="EditMapping_Click"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,2,0,0">
+                            <Button Content="Alle verbinden" Click="ConnectAll_Click"/>
+                            <Button Content="Alle trennen" Click="DisconnectAll_Click"/>
+                            <Button Content="Verbindung prüfen" Click="Probe_Click"/>
+                            <Button Content="Laufwerk entfernen" Click="RemoveMapping_Click"/>
+                        </WrapPanel>
+                    </StackPanel>
+                    <DataGrid Grid.Row="2" x:Name="MappingGrid" ItemsSource="{Binding Mappings}" MouseDoubleClick="MappingGrid_DoubleClick" AutomationProperties.Name="OneDrive-Laufwerke">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Laufwerk" Binding="{Binding Letter}" Width="90"/>
+                            <DataGridTextColumn Header="Anzeigename" Binding="{Binding Name}" Width="*" MinWidth="135"/>
+                            <DataGridTextColumn Header="OneDrive-Ordner" Binding="{Binding Source}" Width="2*" MinWidth="170"/>
+                            <DataGridTextColumn Header="Verschlüsselt" Binding="{Binding Encryption}" Width="90"/>
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="145"/>
+                        </DataGrid.Columns>
+                        <DataGrid.RowStyle><Style TargetType="DataGridRow"><Setter Property="ToolTip" Value="{Binding Detail}"/></Style></DataGrid.RowStyle>
+                    </DataGrid>
+                    <StackPanel Grid.Row="3" Margin="0,10,0,0">
+                        <TextBlock Text="Noch keine Laufwerke? Unter „Konten“ zuerst OneDrive anmelden oder eine bestehende Konfiguration importieren." Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8">
+                            <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Mappings.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding SelectedItem.Detail, ElementName=MappingGrid}" Foreground="{StaticResource SecondaryText}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Konten">
+                <Grid Margin="12" IsEnabled="{Binding IsIdle}">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="OneDrive-Konten" FontSize="17" FontWeight="SemiBold"/>
+                        <TextBlock Text="Konto neu anmelden oder vorhandene Linux-Rclone-Konfiguration importieren." Foreground="{StaticResource SecondaryText}" Margin="0,2,0,8" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Margin="0,0,0,7">
+                        <WrapPanel>
+                            <Button Content="+ OneDrive anmelden" Click="NewOneDrive_Click" Style="{StaticResource AccentButton}"/>
+                            <Button Content="rclone.conf importieren" Click="ImportConfig_Click"/>
+                            <Button x:Name="ReconnectButton" Content="Erneut anmelden" Click="ReconnectOneDrive_Click"/>
+                            <Button x:Name="CryptOptionsButton" Content="Crypt prüfen" Click="CryptOptions_Click"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,2,0,0">
+                            <Button Content="+ Crypt-Profil erstellen" Click="NewCrypt_Click"/>
+                            <Button Content="Neu einlesen" Click="RefreshRemotes_Click"/>
+                            <Button Content="Konfigurationsdatei verschlüsseln" Click="EncryptConfig_Click"/>
+                        </WrapPanel>
+                    </StackPanel>
+                    <DataGrid Grid.Row="2" x:Name="RemotesGrid" ItemsSource="{Binding Remotes}" SelectionChanged="RemotesGrid_SelectionChanged" AutomationProperties.Name="OneDrive- und Crypt-Profile">
+                        <DataGrid.Columns><DataGridTextColumn Header="Profil" Binding="{Binding Name}" Width="220"/><DataGridTextColumn Header="Typ" Binding="{Binding Type}" Width="100"/><DataGridTextColumn Header="Verschlüsselter Speicherort" Binding="{Binding Target}" Width="*"/></DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Grid.Row="3" Margin="0,10,0,0">
+                        <TextBlock Text="Ein Profil auswählen, um Anmeldung oder Verschlüsselung zu prüfen." Foreground="{StaticResource SecondaryText}" Margin="0,0,0,5" TextWrapping="Wrap"/>
+                        <TextBlock Text="Bestehende Crypt-Profile behalten ihre Verschlüsselungsparameter. Vor Änderungen alle Laufwerke trennen." Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding ConfigProtection}" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Info &amp; Engine">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="12" IsEnabled="{Binding IsIdle}">
+                    <TextBlock Text="rcloneWinLE" FontSize="20" FontWeight="SemiBold"/>
+                    <TextBlock Text="Native Windows-Oberfläche mit eigenständig aktualisierbarer Rclone-Engine." Foreground="{StaticResource SecondaryText}" Margin="0,5,0,18"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="170"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <TextBlock Text="App-Version" Style="{StaticResource LabelText}"/><TextBlock Grid.Column="1" Text="{Binding AppVersion}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="1" Text="Rclone-Engine" Style="{StaticResource LabelText}"/><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding EngineVersion}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="2" Text="WinFsp" Style="{StaticResource LabelText}"/><TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding WinFsp}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="3" Text=".NET-Laufzeit" Style="{StaticResource LabelText}"/><TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding RuntimeVersion}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="4" Text="Architektur" Style="{StaticResource LabelText}"/><TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Architecture}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="5" Text="Aktive Engine-Datei" Style="{StaticResource LabelText}"/><TextBox Grid.Row="5" Grid.Column="1" Text="{Binding EnginePath, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Margin="0,3"/>
+                        <TextBlock Grid.Row="6" Text="Engine SHA-256" Style="{StaticResource LabelText}"/><TextBox Grid.Row="6" Grid.Column="1" Text="{Binding EngineHash, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,3"/>
+                    </Grid>
+                    <WrapPanel Margin="0,10,0,0"><Button Content="Engine-Datei importieren …" Click="ImportEngine_Click"/><Button Content="Offizielle Engine laden" Click="DownloadEngine_Click"/><Button Content="Auf Updates prüfen" Click="CheckUpdate_Click"/></WrapPanel>
+                    <WrapPanel Margin="0,10,0,0"><Button Content="Engine aktualisieren" Click="UpdateEngine_Click"/><Button Content="Vorherige Engine aktivieren" Click="RollbackEngine_Click"/><Button Content="WinFsp-Download" Click="WinFsp_Click"/></WrapPanel>
+                    <TextBlock Text="{Binding UpdateStatus}" Margin="0,8,0,5" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBlock Text="Engine-Wechsel erfolgen bei getrennten Laufwerken. App, Konfiguration und Cache bleiben unabhängig von der Engine-Version. Ein Funktionstest der benötigten Befehle ersetzt keine vollständige Freigabe jeder zukünftigen Rclone-Version." Foreground="{StaticResource SecondaryText}"/>
+                    <Separator Margin="0,18"/>
+                    <TextBlock Text="Herkunft &amp; Lizenzen" FontWeight="SemiBold" FontSize="16"/>
+                    <TextBlock Text="Ausgewählte Abläufe aus Rclone UI 3.7.7 wurden für .NET/WPF angepasst (Apache-2.0). Rclone wird separat verwendet (MIT). rcloneWinLE ist ein eigenständiges Projekt und keine offizielle Rclone-UI-Version." Margin="0,8,0,12" Foreground="{StaticResource SecondaryText}"/>
+                    <WrapPanel><Button Content="Lizenzdateien öffnen" Click="Licenses_Click"/><Button Content="Rclone-Dokumentation" Click="RcloneDocs_Click"/></WrapPanel>
+                </StackPanel></ScrollViewer>
+            </TabItem>
+            <TabItem Header="Einstellungen">
+                <StackPanel Margin="12" IsEnabled="{Binding IsIdle}">
+                    <TextBlock Text="Start &amp; Verhalten" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,14"/>
+                    <CheckBox x:Name="AutostartBox" Content="rcloneWinLE bei der Windows-Anmeldung starten"/>
+                    <CheckBox x:Name="MinimizedBox" Content="Im Infobereich starten"/>
+                    <CheckBox x:Name="CloseToTrayBox" Content="Beim Schließen des Fensters im Infobereich weiterlaufen"/>
+                    <TextBlock Text="Die Laufwerke bleiben verbunden, solange die App im Infobereich läuft. Welche Laufwerke beim Start verbunden werden, legst du in jedem Mapping fest." Foreground="{StaticResource SecondaryText}" Margin="0,12,0,18"/>
+                    <Button Content="Einstellungen speichern" HorizontalAlignment="Left" Style="{StaticResource AccentButton}" Click="SaveSettings_Click"/>
+                    <Separator Margin="0,24"/>
+                    <TextBlock Text="Diagnose" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                    <WrapPanel><Button Content="Log-Ordner öffnen" Click="Logs_Click"/><Button Content="App-Daten öffnen" Click="DataFolder_Click"/><Button Content="About aktualisieren" Click="RefreshAbout_Click"/></WrapPanel>
+                    <TextBlock Text="Mount-Logs werden begrenzt und rotiert. Sie können Dateinamen und Cloud-Pfade enthalten. Passwörter und Konfigurationsausgaben schreibt die App nicht in Logs." Foreground="{StaticResource SecondaryText}" Margin="0,12,0,0"/>
+                </StackPanel>
+            </TabItem>
+        </TabControl>
+        <DockPanel Grid.Row="2" Margin="0,8,0,0">
+            <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="Abbrechen" Click="Cancel_Click" IsEnabled="{Binding IsBusy}" Margin="12,0,0,0"/>
+            <TextBlock Text="{Binding Status}" VerticalAlignment="Center" Foreground="{StaticResource SecondaryText}"/>
+        </DockPanel>
+    </Grid>
+</Window>

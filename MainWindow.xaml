@@ -1,0 +1,273 @@
+<Window Style="{DynamicResource {x:Type Window}}" x:Class="RcloneWinLE.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="clr-namespace:RcloneWinLE"
+        xmlns:svc="clr-namespace:RcloneWinLE.Services" Title="{loc:Loc Rclonewinle}" Width="780" Height="460"
+        MinWidth="680" MinHeight="390" WindowStartupLocation="CenterScreen" Icon="Resources/App.ico"
+        Closing="Window_Closing">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BusyVisibility"/>
+        <!-- ANCHOR COMPACT_UI: one visual vocabulary for navigation, drive actions and settings groups. -->
+
+        <PathGeometry x:Key="DriveIcon" Figures="M 3,4 L 21,4 23,15 23,20 1,20 1,15 Z M 1,15 L 23,15 M 5,17.5 L 8,17.5 M 18,17.5 L 20,17.5"/>
+        <PathGeometry x:Key="FolderIcon" Figures="M 2,6 L 9,6 11,9 22,9 20,20 2,20 Z M 2,9 L 2,4 9,4 11,7 20,7 20,9"/>
+        <PathGeometry x:Key="LockIcon" Figures="M 5,10 L 19,10 19,22 5,22 Z M 8,10 L 8,6 A 4,4 0 0 1 16,6 L 16,10 M 12,14 L 12,18"/>
+        <PathGeometry x:Key="AccountsIcon" Figures="M 12,3 A 4,4 0 1 0 12,11 A 4,4 0 1 0 12,3 M 4,21 L 4,18 Q 4,13 12,13 Q 20,13 20,18 L 20,21 Z"/>
+        <PathGeometry x:Key="SettingsIcon" Figures="M 10,2 L 14,2 15,5 18,6 21,5 23,9 20,11 20,13 23,15 21,19 18,18 15,19 14,22 10,22 9,19 6,18 3,19 1,15 4,13 4,11 1,9 3,5 6,6 9,5 Z M 12,8 A 4,4 0 1 0 12,16 A 4,4 0 1 0 12,8"/>
+        <PathGeometry x:Key="MoreIcon" Figures="M 4,12 A 1.5,1.5 0 1 0 7,12 A 1.5,1.5 0 1 0 4,12 M 10.5,12 A 1.5,1.5 0 1 0 13.5,12 A 1.5,1.5 0 1 0 10.5,12 M 17,12 A 1.5,1.5 0 1 0 20,12 A 1.5,1.5 0 1 0 17,12"/>
+        <PathGeometry x:Key="ConnectIcon" Figures="M 8,2 L 8,8 M 16,2 L 16,8 M 6,8 L 18,8 18,13 Q 18,17 12,17 Q 6,17 6,13 Z M 12,17 L 12,22"/>
+        <PathGeometry x:Key="DisconnectIcon" Figures="M 3,3 L 21,21 M 8,2 L 8,6 M 16,2 L 16,8 M 11,8 L 18,8 18,13 Q 18,14 17,15 M 6,8 L 6,13 Q 6,17 12,17 L 12,22"/>
+        <Style x:Key="SmallIcon" TargetType="Path">
+            <Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/>
+            <Setter Property="Stretch" Value="Uniform"/><Setter Property="StrokeThickness" Value="1.5"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/>
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Control}}}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Width" Value="30"/><Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="5"/><Setter Property="Margin" Value="4,0,0,0"/>
+        </Style>
+        <Style x:Key="DriveStatusText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="12"/><Setter Property="TextWrapping" Value="NoWrap"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static svc:MountState.Connected}"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}"/></DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static svc:MountState.Error}"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}"/></DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static svc:MountState.Connecting}"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}"/></DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static svc:MountState.Reconnecting}"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}"/></DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static svc:MountState.Disconnecting}"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="DriveListItem" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorTertiaryBrush}"/></Trigger>
+                    <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}"/></Trigger>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <Style x:Key="SettingsNavItem" TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
+            <Setter Property="MinWidth" Value="155"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="9,6"/><Setter Property="Margin" Value="0,0,0,2"/>
+        </Style>
+        <Style x:Key="SettingsHeading" TargetType="TextBlock"><Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,10"/></Style>
+        <Style x:Key="SectionLabel" TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,12,0,5"/></Style>
+        <Style x:Key="NoteText" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/><Setter Property="Margin" Value="0,5,0,5"/></Style>
+    </Window.Resources>
+    <!-- ANCHOR VISUAL_THEME_HOST: one backdrop beneath existing native WPF controls. -->
+    <Grid x:Name="VisualThemeHost">
+    <Grid Margin="12,10,12,8">
+        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <!-- ANCHOR MAIN_NAVIGATION: only drives, accounts and settings at the top level. -->
+        <TabControl x:Name="Tabs" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}">
+            <TabItem x:Name="DrivesTab">
+                <TabItem.Header><StackPanel Orientation="Horizontal"><Path Style="{StaticResource SmallIcon}" Data="{StaticResource DriveIcon}" Margin="0,0,6,0"/><TextBlock Text="{loc:Loc MyDrives}"/></StackPanel></TabItem.Header>
+                <Grid Margin="12" IsEnabled="{Binding IsIdle}">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,8" LastChildFill="False">
+                        <Button DockPanel.Dock="Left" Content="{loc:Loc AddDrive}" Click="AddMapping_Click" Style="{StaticResource AccentButton}" Margin="0"/>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Click="OpenActions_Click" ToolTip="{loc:Loc UiAllDriveActions}" AutomationProperties.Name="{loc:Loc UiAllDriveActions}">
+                            <Path Style="{StaticResource SmallIcon}" Data="{StaticResource MoreIcon}"/>
+                            <Button.ContextMenu><ContextMenu Placement="Bottom" IsEnabled="{Binding PlacementTarget.IsEnabled, RelativeSource={RelativeSource Self}}"><MenuItem Header="{loc:Loc DisconnectAll}" Click="DisconnectAll_Click"/></ContextMenu></Button.ContextMenu>
+                        </Button>
+                        <Button DockPanel.Dock="Right" Content="{loc:Loc ConnectAll}" Click="ConnectAll_Click" Margin="0"/>
+                    </DockPanel>
+                    <Grid Grid.Row="1">
+                        <ListBox x:Name="MappingGrid" ItemsSource="{Binding Mappings}" ItemContainerStyle="{StaticResource DriveListItem}"
+                                 BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 KeyDown="MappingGrid_KeyDown" AutomationProperties.Name="{loc:Loc OnedriveDrives}">
+                            <ListBox.ItemTemplate><DataTemplate>
+                                <!-- ANCHOR DRIVE_ROW_ACTIONS: row context identifies the mapping, independent of selection. -->
+                                <Grid MinHeight="43" ToolTip="{Binding Detail}" MouseLeftButtonDown="MappingGrid_DoubleClick">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <Path Style="{StaticResource SmallIcon}" Data="{StaticResource DriveIcon}" Width="25" Height="25"
+                                          Stroke="{Binding Foreground, ElementName=DriveStatusLabel}" HorizontalAlignment="Left"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                        <TextBlock FontSize="13" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"><Run Text="{Binding Letter, Mode=OneWay}"/><Run Text=" "/><Run Text="{Binding Name, Mode=OneWay}"/></TextBlock>
+                                        <DockPanel Margin="0,3,0,0" LastChildFill="True">
+                                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                                                <Ellipse Width="7" Height="7" Fill="{Binding Foreground, ElementName=DriveStatusLabel}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                                <TextBlock x:Name="DriveStatusLabel" Text="{Binding Status}" Style="{StaticResource DriveStatusText}"/>
+                                                <StackPanel Orientation="Horizontal" Visibility="{Binding IsEncrypted, Converter={StaticResource BusyVisibility}}" Margin="8,0,0,0">
+                                                    <Path Style="{StaticResource SmallIcon}" Data="{StaticResource LockIcon}" Width="12" Height="12" Stroke="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,3,0"/>
+                                                    <TextBlock Text="{loc:Loc Encrypted}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="NoWrap"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Source}" ToolTip="{Binding Source}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="10,0,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Style="{StaticResource IconButton}" Click="OpenDrive_Click" Visibility="{Binding IsConnected, Converter={StaticResource BusyVisibility}}"
+                                                ToolTip="{loc:Loc OpenInExplorer}" AutomationProperties.Name="{loc:Loc OpenInExplorer}">
+                                            <Path Style="{StaticResource SmallIcon}" Data="{StaticResource FolderIcon}"/>
+                                        </Button>
+                                        <Button Click="ToggleDrive_Click" IsEnabled="{Binding CanToggleConnection}" AutomationProperties.Name="{Binding ConnectionAction}" MinWidth="100" Height="30" Margin="4,0,0,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Margin="0,0,5,0"><Path.Style><Style TargetType="Path" BasedOn="{StaticResource SmallIcon}"><Setter Property="Data" Value="{StaticResource ConnectIcon}"/><Style.Triggers><DataTrigger Binding="{Binding NeedsDisconnect}" Value="True"><Setter Property="Data" Value="{StaticResource DisconnectIcon}"/></DataTrigger></Style.Triggers></Style></Path.Style></Path>
+                                                <TextBlock Text="{Binding ConnectionAction}" TextWrapping="NoWrap" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Style="{StaticResource IconButton}" Click="OpenActions_Click" ToolTip="{loc:Loc UiDriveActions}" AutomationProperties.Name="{loc:Loc UiDriveActions}">
+                                            <Path Style="{StaticResource SmallIcon}" Data="{StaticResource MoreIcon}"/>
+                                            <Button.ContextMenu><ContextMenu Placement="Bottom" IsEnabled="{Binding PlacementTarget.IsEnabled, RelativeSource={RelativeSource Self}}" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                                <MenuItem Header="{loc:Loc Edit}" Click="EditMapping_Click" IsEnabled="{Binding CanEdit}"/>
+                                                <MenuItem Header="{loc:Loc CheckConnection}" Click="Probe_Click"/>
+                                                <Separator/>
+                                                <MenuItem Header="{loc:Loc RemoveDrive}" Click="RemoveMapping_Click" IsEnabled="{Binding CanEdit}"/>
+                                            </ContextMenu></Button.ContextMenu>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate></ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Text="{loc:Loc NoDrivesYetSignInToOnedriveOr}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20" IsHitTestVisible="False">
+                            <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Mappings.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                    <TextBlock Grid.Row="2" Text="{Binding SelectedItem.Detail, ElementName=MappingGrid}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,5,0,0" MaxHeight="36" TextTrimming="CharacterEllipsis"/>
+                </Grid>
+            </TabItem>
+            <TabItem x:Name="AccountsTab">
+                <TabItem.Header><StackPanel Orientation="Horizontal"><Path Style="{StaticResource SmallIcon}" Data="{StaticResource AccountsIcon}" Margin="0,0,6,0"/><TextBlock Text="{loc:Loc Accounts}"/></StackPanel></TabItem.Header>
+                <Grid Margin="12" IsEnabled="{Binding IsIdle}">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <WrapPanel Margin="0,0,0,5">
+                        <Button Content="{loc:Loc SignInToOnedrive}" Click="NewOneDrive_Click" Style="{StaticResource AccentButton}"/>
+                        <Button Content="{loc:Loc CreateCryptProfile2}" Click="NewCrypt_Click"/>
+                        <Button Content="{loc:Loc ImportRcloneConf}" Click="ImportConfig_Click"/>
+                        <Button Content="{loc:Loc Reload}" Click="RefreshRemotes_Click"/>
+                    </WrapPanel>
+                    <DataGrid Grid.Row="1" x:Name="RemotesGrid" ItemsSource="{Binding Remotes}" AutomationProperties.Name="{loc:Loc OnedriveAndCryptProfiles}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{loc:Loc Profile}" Binding="{Binding Name}" Width="2*" MinWidth="100"/>
+                            <DataGridTextColumn Header="{loc:Loc Type}" Binding="{Binding Type}" Width="75"/>
+                            <DataGridTextColumn Header="{loc:Loc EncryptedLocation}" Binding="{Binding Target}" Width="3*" MinWidth="110"/>
+                            <DataGridTemplateColumn Width="Auto" Header="{loc:Loc UiActions}"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                <Grid Margin="4,0" VerticalAlignment="Center">
+                                    <Button Content="{loc:Loc SignInAgain}" Click="ReconnectOneDrive_Click" Margin="0" Padding="5,1" MinHeight="25">
+                                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Type}" Value="onedrive"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    </Button>
+                                    <Button Content="{loc:Loc ReviewCrypt}" Click="CryptOptions_Click" Margin="0" Padding="5,1" MinHeight="25" Visibility="{Binding IsCrypt, Converter={StaticResource BusyVisibility}}"/>
+                                </Grid>
+                            </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+            <TabItem x:Name="SettingsTab">
+                <TabItem.Header><StackPanel Orientation="Horizontal"><Path Style="{StaticResource SmallIcon}" Data="{StaticResource SettingsIcon}" Margin="0,0,6,0"/><TextBlock Text="{loc:Loc Settings}"/></StackPanel></TabItem.Header>
+                <!-- ANCHOR SETTINGS_GROUPS: one location per setting; controls remain the existing commit targets. -->
+                <TabControl x:Name="SettingsSections" TabStripPlacement="Left" Margin="8" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}" IsEnabled="{Binding IsIdle}">
+                    <TabItem Header="{loc:Loc UiGeneral}" Style="{StaticResource SettingsNavItem}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="12">
+                            <TextBlock Text="{loc:Loc UiGeneral}" Style="{StaticResource SettingsHeading}"/>
+                            <DockPanel Margin="0,0,0,10" LastChildFill="False">
+                                <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Language}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <ComboBox DockPanel.Dock="Left" x:Name="LanguageBox" Width="170" SelectedValuePath="Code" DisplayMemberPath="DisplayName" SelectionChanged="LanguageChanged" AutomationProperties.Name="{loc:Loc Language}"/>
+                            </DockPanel>
+                            <DockPanel Margin="0,0,0,10" LastChildFill="False">
+                                <TextBlock DockPanel.Dock="Left" Text="{loc:Loc ThemeAppearance}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <ComboBox DockPanel.Dock="Left" x:Name="ThemeBox" Width="170" SelectedValuePath="Mode" DisplayMemberPath="DisplayName" SelectionChanged="ThemeChanged" AutomationProperties.Name="{loc:Loc ThemeAppearance}"/>
+                            </DockPanel>
+                            <TextBlock Text="{loc:Loc VisualTheme}" Style="{StaticResource SectionLabel}"/>
+                            <DockPanel Margin="0,0,0,4">
+                                <Button DockPanel.Dock="Right" Content="{loc:Loc VisualThemeImport}" Click="ImportVisualTheme_Click" Margin="6,0,0,0"/>
+                                <ComboBox x:Name="VisualThemeBox" SelectedValuePath="Id" DisplayMemberPath="DisplayName" SelectionChanged="VisualThemePreviewChanged" AutomationProperties.Name="{loc:Loc VisualTheme}"/>
+                            </DockPanel>
+                            <CheckBox x:Name="VisualThemeMotionBox" Content="{loc:Loc VisualThemeReducedMotion}" Click="VisualThemeMotion_Click"/>
+                            <WrapPanel Margin="0,3,0,0">
+                                <Button x:Name="VisualThemeSaveButton" Content="{loc:Loc Save}" Click="SaveVisualTheme_Click" IsEnabled="False"/>
+                                <Button x:Name="VisualThemeCancelButton" Content="{loc:Loc Cancel}" Click="CancelVisualTheme_Click" IsEnabled="False"/>
+                            </WrapPanel>
+                            <TextBlock Text="{loc:Loc StartupBehavior}" Style="{StaticResource SectionLabel}"/>
+                            <CheckBox x:Name="AutostartBox" Click="StartupBehavior_Click" Content="{loc:Loc StartRclonewinleAtWindowsSignIn}"/>
+                            <CheckBox x:Name="MinimizedBox" Click="StartupBehavior_Click" Content="{loc:Loc StartInTheNotificationArea}"/>
+                            <CheckBox x:Name="CloseToTrayBox" Click="StartupBehavior_Click" Content="{loc:Loc KeepRunningInTheNotificationAreaWhenThe}"/>
+                        </StackPanel></ScrollViewer>
+                    </TabItem>
+                    <TabItem Header="{loc:Loc WizardStorage}" Style="{StaticResource SettingsNavItem}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="12">
+                            <TextBlock Text="{loc:Loc WizardStorage}" Style="{StaticResource SettingsHeading}"/>
+                            <TextBlock Text="{loc:Loc WizardDefaultCache}" Margin="0,0,0,4"/>
+                            <DockPanel Margin="0,0,0,8"><Button DockPanel.Dock="Right" Content="{loc:Loc Browse}" Click="BrowseDefaultCache_Click" Margin="6,0,0,0"/><TextBox x:Name="DefaultCachePathBox" AutomationProperties.Name="{loc:Loc WizardDefaultCache}"/></DockPanel>
+                            <TextBlock Text="{loc:Loc WizardBackupFolder}" Margin="0,4,0,4"/>
+                            <DockPanel Margin="0,0,0,8"><Button DockPanel.Dock="Right" Content="{loc:Loc Browse}" Click="BrowseBackupPath_Click" Margin="6,0,0,0"/><TextBox x:Name="BackupPathBox" AutomationProperties.Name="{loc:Loc WizardBackupFolder}"/></DockPanel>
+                            <TextBlock Text="{loc:Loc WizardStorageInfo}" Style="{StaticResource NoteText}"/>
+                            <Button Content="{loc:Loc SaveStoragePaths}" HorizontalAlignment="Left" Style="{StaticResource AccentButton}" Click="SaveSettings_Click" Margin="0,5,0,0"/>
+                        </StackPanel></ScrollViewer>
+                    </TabItem>
+                    <TabItem Header="{loc:Loc UiSecurityBackup}" Style="{StaticResource SettingsNavItem}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="12">
+                            <TextBlock Text="{loc:Loc UiSecurityBackup}" Style="{StaticResource SettingsHeading}"/>
+                            <TextBlock Text="{loc:Loc ConfigurationFile2}" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding ConfigProtection}" Style="{StaticResource NoteText}"/>
+                            <Button Content="{loc:Loc EncryptConfigurationFile}" Click="EncryptConfig_Click" HorizontalAlignment="Left"/>
+                            <TextBlock Text="{loc:Loc ArchiveSection}" Style="{StaticResource SectionLabel}"/>
+                            <WrapPanel><Button Content="{loc:Loc ArchiveExport}" Click="ExportSettings_Click"/><Button Content="{loc:Loc ArchiveImport}" Click="ImportSettings_Click"/></WrapPanel>
+                            <TextBlock Text="{loc:Loc ArchiveInfo}" Style="{StaticResource NoteText}"/>
+                        </StackPanel></ScrollViewer>
+                    </TabItem>
+                    <TabItem x:Name="ComponentsTab" Header="{loc:Loc UiComponents}" Style="{StaticResource SettingsNavItem}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="12">
+                            <TextBlock Text="{loc:Loc UiComponents}" Style="{StaticResource SettingsHeading}"/>
+                            <DockPanel Margin="0,0,0,5"><TextBlock Text="{loc:Loc RcloneEngine}" FontWeight="SemiBold" Margin="0,0,10,0"/><TextBlock Text="{Binding EngineVersion}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/></DockPanel>
+                            <WrapPanel><Button Content="{loc:Loc CheckForUpdates}" Click="CheckUpdate_Click"/><Button Content="{loc:Loc UpdateEngine}" Click="UpdateEngine_Click"/></WrapPanel>
+                            <WrapPanel><Button Content="{loc:Loc ImportEngineFile}" Click="ImportEngine_Click"/><Button Content="{loc:Loc DownloadOfficialEngine}" Click="DownloadEngine_Click"/><Button Content="{loc:Loc ActivatePreviousEngine}" Click="RollbackEngine_Click"/></WrapPanel>
+                            <TextBlock Text="{Binding UpdateStatus}" Style="{StaticResource NoteText}"/>
+                            <TextBlock Text="{loc:Loc EngineChangesRequireDisconnectedDrivesAppConfigurationAnd}" Style="{StaticResource NoteText}"/>
+                            <Expander Header="{loc:Loc UiEngineDetails}" Margin="0,5,0,0">
+                                <StackPanel Margin="0,5,0,0"><TextBlock Text="{loc:Loc ActiveEngineFile}"/><TextBox Text="{Binding EnginePath, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Margin="0,3,0,5"/><TextBlock Text="{loc:Loc EngineSha256}"/><TextBox Text="{Binding EngineHash, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,3"/></StackPanel>
+                            </Expander>
+                            <Separator Margin="0,10"/>
+                            <DockPanel Margin="0,0,0,5"><TextBlock Text="{loc:Loc Winfsp}" FontWeight="SemiBold" Margin="0,0,10,0"/><TextBlock Text="{Binding WinFsp}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/></DockPanel>
+                            <WrapPanel><Button Content="{loc:Loc WinfspDownload}" Click="WinFsp_Click"/><Button Content="{loc:Loc RefreshAbout}" Click="RefreshAbout_Click"/></WrapPanel>
+                        </StackPanel></ScrollViewer>
+                    </TabItem>
+                    <TabItem Header="{loc:Loc Diagnostics}" Style="{StaticResource SettingsNavItem}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="12">
+                            <TextBlock Text="{loc:Loc Diagnostics}" Style="{StaticResource SettingsHeading}"/>
+                            <WrapPanel><Button Content="{loc:Loc OpenLogFolder}" Click="Logs_Click"/><Button Content="{loc:Loc OpenAppData}" Click="DataFolder_Click"/></WrapPanel>
+                            <TextBlock Text="{loc:Loc MountLogsAreLimitedAndRotatedTheyMay}" Style="{StaticResource NoteText}"/>
+                        </StackPanel></ScrollViewer>
+                    </TabItem>
+                    <TabItem Header="{loc:Loc WizardTitle}" Style="{StaticResource SettingsNavItem}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="12">
+                            <TextBlock Text="{loc:Loc WizardTitle}" Style="{StaticResource SettingsHeading}"/>
+                            <TextBlock Text="{loc:Loc UiWizardSummary}" Style="{StaticResource NoteText}"/>
+                            <Button Content="{loc:Loc UiOpenWizard}" HorizontalAlignment="Left" Style="{StaticResource AccentButton}" Click="OpenWizard_Click" Margin="0,6,0,0"/>
+                        </StackPanel></ScrollViewer>
+                    </TabItem>
+                    <TabItem Header="{loc:Loc UiAbout}" Style="{StaticResource SettingsNavItem}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="12">
+                            <TextBlock Text="{loc:Loc UiAbout}" Style="{StaticResource SettingsHeading}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <TextBlock Text="{loc:Loc AppVersion}" Style="{StaticResource LabelText}"/><TextBlock Grid.Column="1" Text="{Binding AppVersion}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Row="1" Text="{loc:Loc NetRuntime}" Style="{StaticResource LabelText}"/><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding RuntimeVersion}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Row="2" Text="{loc:Loc Architecture}" Style="{StaticResource LabelText}"/><TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Architecture}" VerticalAlignment="Center"/>
+                            </Grid>
+                            <TextBlock Text="{loc:Loc AttributionLicenses}" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Text="{loc:Loc SelectedWorkflowsFromRcloneUi377}" Style="{StaticResource NoteText}"/>
+                            <WrapPanel><Button Content="{loc:Loc OpenLicenseFiles}" Click="Licenses_Click"/><Button Content="{loc:Loc RcloneDocumentation}" Click="RcloneDocs_Click"/></WrapPanel>
+                        </StackPanel></ScrollViewer>
+                    </TabItem>
+                </TabControl>
+            </TabItem>
+        </TabControl>
+        <DockPanel Grid.Row="1" Margin="0,6,0,0">
+            <TextBlock DockPanel.Dock="Left" Text="{Binding ConnectedSummary}" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,12,0"/>
+            <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="{loc:Loc Cancel}" Click="Cancel_Click" IsEnabled="{Binding IsBusy}" Margin="8,0,0,0" Visibility="{Binding IsBusy, Converter={StaticResource BusyVisibility}}"/>
+            <TextBlock Text="{Binding Status}" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextAlignment="Right" ToolTip="{Binding Status}" MaxHeight="36" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+    </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>RcloneWinLE</RootNamespace>
+    <AssemblyName>rcloneWinLE</AssemblyName>
+    <StartupObject>RcloneWinLE.Program</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Resources\App.ico</ApplicationIcon>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <PublishTrimmed>false</PublishTrimmed>
+    <!-- The app project owns only root-level source and XAML files.
+         Core and Tests compile separately; nested generated obj files must not enter this assembly. -->
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <ApplicationDefinition Include="App.xaml" />
+    <Page Include="*.xaml" Exclude="App.xaml" />
+    <ProjectReference Include="Core\rcloneWinLE.Core.csproj" />
+    <ProjectReference Include="ThemeToolkit\Library\PortableThemes.Wpf\PortableThemes.Wpf.csproj" />
+    <Content Include="Core\Languages\*.json" Link="languages\%(Filename)%(Extension)" TargetPath="languages\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="licenses\**\*" Link="licenses\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="NOTICE.txt" Link="NOTICE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Resource Include="Resources\App.ico" />
+  </ItemGroup>
+</Project>

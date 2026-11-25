@@ -1,0 +1,53 @@
+<Window Style="{DynamicResource {x:Type Window}}" x:Class="RcloneWinLE.Views.CryptSetupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="clr-namespace:RcloneWinLE"
+        Title="{loc:Loc RclonewinleSetUpCryptProfile}" Width="650" Height="670" MinWidth="530" MinHeight="480"
+        WindowStartupLocation="CenterOwner">
+    <Grid Margin="22">
+        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="FormPanel">
+                <TextBlock Text="{loc:Loc NewEncryptedProfile}" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                <TextBlock Text="{loc:Loc RcloneCryptEncryptsFilesOnWriteAndDecrypts}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,14"/>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Label Target="NameInput" Content="{loc:Loc ProfileName}" VerticalAlignment="Center" Padding="0,0,10,0"/>
+                    <TextBox x:Name="NameInput" Grid.Column="1" Text="{loc:Loc DefaultCryptProfileName}" MinHeight="30" VerticalContentAlignment="Center" Margin="0,0,0,9" AutomationProperties.Name="{loc:Loc CryptProfileName}"/>
+                    <Label Grid.Row="1" Target="AccountInput" Content="{loc:Loc OnedriveAccount}" VerticalAlignment="Center" Padding="0,0,10,0"/>
+                    <ComboBox x:Name="AccountInput" Grid.Row="1" Grid.Column="1" DisplayMemberPath="Name" MinHeight="30" Margin="0,0,0,9" AutomationProperties.Name="{loc:Loc BaseOnedriveAccount}"/>
+                    <Label Grid.Row="2" Target="TargetInput" Content="{loc:Loc DestinationFolder}" VerticalAlignment="Center" Padding="0,0,10,0"/>
+                    <Grid Grid.Row="2" Grid.Column="1" Margin="0,0,0,9">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBox x:Name="TargetInput" Text="{loc:Loc DefaultCryptFolderName}" MinHeight="30" VerticalContentAlignment="Center" AutomationProperties.Name="{loc:Loc EncryptedDestinationFolder}"/>
+                        <Button Grid.Column="1" Content="{loc:Loc Ellipsis}" ToolTip="{loc:Loc SelectOnedriveFolder}" AutomationProperties.Name="{loc:Loc SelectOnedriveFolder}" Click="BrowseTargetClick" MinWidth="34" Margin="7,0,0,0"/>
+                    </Grid>
+                    <Label Grid.Row="3" Target="FileNameInput" Content="{loc:Loc Filenames}" VerticalAlignment="Center" Padding="0,0,10,0"/>
+                    <ComboBox x:Name="FileNameInput" Grid.Row="3" Grid.Column="1" SelectedIndex="0" MinHeight="30" Margin="0,0,0,9" SelectionChanged="FilenameModeChanged" AutomationProperties.Name="{loc:Loc FilenameEncryption}">
+                        <ComboBoxItem Content="{loc:Loc StandardEncrypt}" Tag="standard"/>
+                        <ComboBoxItem Content="{loc:Loc Obfuscate}" Tag="obfuscate"/>
+                        <ComboBoxItem Content="{loc:Loc KeepFilenames}" Tag="off"/>
+                    </ComboBox>
+                    <CheckBox x:Name="DirectoryEncryptionInput" Grid.Row="4" Grid.Column="1" Content="{loc:Loc EncryptDirectoryNamesToo}" IsChecked="True" Margin="0,0,0,17"/>
+                    <Label Grid.Row="5" Target="PasswordInput" Content="{loc:Loc CryptPassword}" VerticalAlignment="Center" Padding="0,0,10,0"/>
+                    <PasswordBox x:Name="PasswordInput" Grid.Row="5" Grid.Column="1" MinHeight="30" VerticalContentAlignment="Center" Margin="0,0,0,9" AutomationProperties.Name="{loc:Loc CryptPassword2}"/>
+                    <Label Grid.Row="6" Target="ConfirmInput" Content="{loc:Loc Repeat}" VerticalAlignment="Center" Padding="0,0,10,0"/>
+                    <PasswordBox x:Name="ConfirmInput" Grid.Row="6" Grid.Column="1" MinHeight="30" VerticalContentAlignment="Center" Margin="0,0,0,9" AutomationProperties.Name="{loc:Loc RepeatCryptPassword}"/>
+                    <Label Grid.Row="7" Target="SaltInput" Content="{loc:Loc SaltOptional}" VerticalAlignment="Center" Padding="0,0,10,0"/>
+                    <PasswordBox x:Name="SaltInput" Grid.Row="7" Grid.Column="1" MinHeight="30" VerticalContentAlignment="Center" Margin="0,0,0,9" AutomationProperties.Name="{loc:Loc AdditionalCryptPasswordOrSalt}"/>
+                </Grid>
+                <TextBlock Text="{loc:Loc TheDestinationFolderMustBeEmptyOrNewly}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,12,0,0"/>
+                <TextBlock Text="{loc:Loc KeepThePasswordAndOptionalSaltSafeThey}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,8,0,0"/>
+            </StackPanel>
+        </ScrollViewer>
+        <TextBlock x:Name="StatusText" Grid.Row="1" TextWrapping="Wrap" Margin="0,12,0,12" Foreground="{DynamicResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Polite"/>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="CancelButton" Content="{loc:Loc Cancel}" Click="CancelClick" MinWidth="96" Padding="14,6"/>
+            <Button x:Name="CreateButton" Content="{loc:Loc CreateCryptProfile}" Click="CreateClick" IsDefault="True" MinWidth="145" Padding="14,6" Margin="8,0,0,0"/>
+        </StackPanel>
+    </Grid>
+</Window>

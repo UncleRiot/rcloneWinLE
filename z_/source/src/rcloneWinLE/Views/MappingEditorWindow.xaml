@@ -1,0 +1,55 @@
+<Window x:Class="RcloneWinLE.Views.MappingEditorWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Laufwerk einrichten · rcloneWinLE"
+        Width="650" Height="635" MinWidth="560" MinHeight="510">
+    <Grid Margin="22">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,14"><TextBlock Text="Laufwerk einrichten" FontSize="23" FontWeight="SemiBold"/>
+            <TextBlock Text="Laufwerksname, Buchstabe und OneDrive-Ordner auswählen." Foreground="{StaticResource SecondaryText}" Margin="0,5,0,0"/></StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,8,8">
+                <TextBlock Text="1. Name und Laufwerk" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <TextBlock Text="Anzeigename im Explorer" Style="{StaticResource LabelText}"/>
+                    <TextBox x:Name="NameBox" AutomationProperties.Name="Laufwerksname" Grid.Column="1" MaxLength="64" Margin="0,3"/>
+                    <TextBlock Grid.Row="1" Text="Laufwerksbuchstabe" Style="{StaticResource LabelText}"/>
+                    <ComboBox Grid.Row="1" Grid.Column="1" x:Name="LetterBox" AutomationProperties.Name="Laufwerksbuchstabe" Width="90" HorizontalAlignment="Left" Margin="0,3"/>
+                </Grid>
+                <Separator Margin="0,14,0,12"/>
+                <TextBlock Text="2. Quelle auswählen" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                <CheckBox x:Name="CryptBox" Content="Verschlüsselte Dateien öffnen (Rclone Crypt)" Checked="Encryption_Changed" Unchecked="Encryption_Changed" Margin="0,0,0,8"/>
+                <TextBlock Text="OneDrive-Konto / vorhandenes Crypt-Profil" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                <ComboBox x:Name="RemoteBox" AutomationProperties.Name="OneDrive-Konto oder Crypt-Profil" SelectionChanged="Remote_Changed" Margin="0,0,0,8"/>
+                <TextBlock Text="Cloud-Ordner (optional)" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                <DockPanel Margin="0,0,0,4">
+                    <Button DockPanel.Dock="Right" Content="Ordner wählen …" Click="BrowseRemote_Click" Margin="8,0,0,0"/>
+                    <Button DockPanel.Dock="Right" Content="Root" Click="Root_Click" ToolTip="Gesamtes OneDrive oder Crypt-Profil verbinden" Margin="0,0,0,0"/>
+                    <TextBox x:Name="RemotePathBox" AutomationProperties.Name="Cloud-Ordner" ToolTip="Leer = gesamtes OneDrive beziehungsweise Crypt-Profil"/>
+                </DockPanel>
+                <TextBlock Text="Leer = gesamtes OneDrive (Root)." Foreground="{StaticResource SecondaryText}" Margin="0,0,0,5"/>
+                <TextBlock x:Name="TargetText" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                <Separator Margin="0,10,0,12"/>
+                <Expander Header="Erweiterte Einstellungen (Cache, Start, Schreibschutz)" IsExpanded="False">
+                    <StackPanel Margin="0,12,0,4">
+                        <TextBlock Text="Dateicache" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,5"/>
+                        <ComboBox x:Name="CacheBox" AutomationProperties.Name="Dateicache-Modus" SelectionChanged="Cache_Changed" Margin="0,0,0,8"/>
+                        <TextBlock Text="Cache-Verzeichnis" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <DockPanel x:Name="CachePathPanel" Margin="0,0,0,8"><Button DockPanel.Dock="Right" Content="…" Click="BrowseCache_Click" Margin="8,0,0,0"/><TextBox x:Name="CachePathBox" AutomationProperties.Name="Cache-Ordner"/></DockPanel>
+                        <TextBlock Text="Cache-Limits" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <WrapPanel x:Name="CacheLimitsPanel" Margin="0,0,0,8"><TextBox x:Name="CacheSizeBox" AutomationProperties.Name="Cache-Grenze in GiB" Width="60"/><TextBlock Text=" GiB / " VerticalAlignment="Center"/><TextBox x:Name="CacheAgeBox" AutomationProperties.Name="Cache-Alter in Stunden" Width="60"/><TextBlock Text=" Stunden" VerticalAlignment="Center"/></WrapPanel>
+                        <TextBlock x:Name="CacheHelp" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                        <CheckBox x:Name="NetworkModeBox" Content="Im Explorer als Netzlaufwerk darstellen (UNC-Pfad)" Margin="0,0,0,8"/>
+                        <CheckBox x:Name="ReadOnlyBox" Content="Nur lesen (Schreibschutz)" Margin="0,0,0,8"/>
+                        <CheckBox x:Name="AutoConnectBox" Content="Beim App-Start verbinden" Margin="0,0,0,8"/>
+                        <CheckBox x:Name="ReconnectBox" Content="Bei Verbindungsabbruch erneut verbinden" Margin="0,0,0,8"/>
+                    </StackPanel>
+                </Expander>
+                <TextBlock x:Name="ErrorText" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+            </StackPanel>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="Abbrechen" IsCancel="True"/><Button x:Name="SaveButton" Content="Speichern" IsDefault="True" Style="{StaticResource AccentButton}" Click="Save_Click" Margin="0"/>
+        </StackPanel>
+    </Grid>
+</Window>
