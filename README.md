@@ -4,6 +4,14 @@ A lightweight, portable native Windows application built with .NET 10 and WPF fo
 
 **Author:** Daniel Capilla (UncleRiot) · [GitHub](https://github.com/UncleRiot/rcloneWinLE) · [Support / issues](https://github.com/UncleRiot/rcloneWinLE/issues) · [Ko-fi](https://ko-fi.com/uncleriot)
 
+
+<img width="671" height="396" alt="grafik" src="https://github.com/user-attachments/assets/5b1ffa30-ef24-47f6-8f0a-e70ac9f74c5b" />
+
+
+<img width="501" height="258" alt="grafik" src="https://github.com/user-attachments/assets/45f36aa8-0d09-41d3-befa-cdb08fe2863e" />
+
+
+
 ## Getting started
 
 The source distribution contains the complete application source, not a compiled application or an Rclone engine. The solution `rcloneWinLE.slnx` and WPF startup project `rcloneWinLE.csproj` are in the project root alongside the application sources. `Core/` contains the separate core module, `Tests/` contains the checks, and `Resources/` contains the application icon.
