@@ -1,7 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <RootNamespace>RcloneWinLE.Core</RootNamespace>
-    <AssemblyName>rcloneWinLE.Core</AssemblyName>
-  </PropertyGroup>
-</Project>

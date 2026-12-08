@@ -1,9 +1,0 @@
-bin/
-obj/
-.vs/
-artifacts/
-*.user
-*.suo
-*.conf
-*.dpapi
-*.log
