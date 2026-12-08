@@ -6,7 +6,7 @@
 - `DriveMapping` contains no passwords, tokens or duplicate Crypt parameters. These remain in the Rclone configuration.
 - `MappingValidation` is the shared source for mapping and backend validation. `MountArguments` owns mount options.
 - `EngineManager` owns the active and previous engine paths. Do not store them separately in AppSettings.
-- Do not add an Rclone RC interface, permanent HTTP server or WebView. Temporary OAuth callbacks are exclusively for browser sign-in.
+- Only the approved authenticated, loopback-only per-mount Rclone RC endpoint is allowed for telemetry and transfer controls. No permanent app HTTP server or WebView. Temporary OAuth callbacks remain exclusively for browser sign-in.
 - Start native child processes without a shell. Never copy secrets into argv, logs or error output.
 - Do not change the live engine/account configuration while mounts are active or reconnections are requested.
 - Disconnect normally in a controlled manner. No kill fallback on timeout; never claim process exit confirms all cloud uploads.

@@ -18,6 +18,7 @@ public partial class MainWindow
             var settings = SettingsStore.Deserialize(SettingsStore.Serialize(_settings));
             settings.Theme = next;
             _store.Save(settings);
+            _paths.BindCacheRoot(settings);
             _settings = settings;
             _vm.Status = L.Text("SettingsSaved");
         }

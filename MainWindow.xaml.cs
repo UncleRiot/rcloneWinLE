@@ -35,6 +35,7 @@ public partial class MainWindow : Window
         _autostart = autostart;
         _runner = new RcloneProcessRunner(_paths.EngineLocations);
         InitializeComponent(); DataContext = _vm;
+        Title = AppIdentity.WindowTitle;
         InitializeVisualThemes();
     }
 
@@ -49,6 +50,7 @@ public partial class MainWindow : Window
             _settings = _store.Load();
             _paths.SetStorageDirectories(_settings);
             L.Select(_settings.Language);
+            await MigrateLegacyCacheAtStartupAsync(ct);
             ThemePresentation.Apply(_settings.Theme);
             RefreshVisualThemeControls();
             // ANCHOR STARTUP_VISIBILITY: initialize without ever showing a tray-only window.
@@ -110,7 +112,7 @@ public partial class MainWindow : Window
             await CheckAppUpdateAsync(automatic: true, notify: true);
         if (!_initialized)
         {
-            _tray?.Dispose();
+            DisposeTray();
             _exiting = true;
             System.Windows.Application.Current.Shutdown(1);
         }
@@ -181,6 +183,7 @@ public partial class MainWindow : Window
         }
         MappingGrid.SelectedItem = _vm.Mappings.FirstOrDefault(x => x.Mapping.Id == selected) ?? _vm.Mappings.FirstOrDefault();
         _vm.RefreshDriveSummary();
+        RefreshCacheOverrides();
         UpdateTrayText();
     }
 
@@ -221,6 +224,7 @@ public partial class MainWindow : Window
     {
         var previous = _settings.Mappings;
         _settings.Mappings = mappings;
+        _paths.BindCacheRoot(_settings);
         try { _store?.Save(_settings); }
         catch { _settings.Mappings = previous; throw; }
         RebuildRows();
@@ -234,7 +238,7 @@ public partial class MainWindow : Window
         { Tabs.SelectedItem = AccountsTab; _vm.Status = L.Text("SignInToOnedriveOrImportAnExisting"); return; }
         string letter = Enumerable.Range('D', 23).Select(x => ((char)x).ToString()).FirstOrDefault(x =>
             !_settings.Mappings.Any(m => m.DriveLetter == x) && !DriveInfo.GetDrives().Any(d => d.Name.StartsWith(x + ":", StringComparison.OrdinalIgnoreCase))) ?? "O";
-        DriveMapping mapping = new() { CacheDirectory = _paths.ResolveCacheDirectory(_settings.DefaultCacheDirectory), DriveLetter = letter, RemoteName = _remoteList.First(x => MappingValidation.IsOneDrive(x, _remoteList)).Name };
+        DriveMapping mapping = new() { CentralCacheDirectory = _paths.ResolveCacheDirectory(_settings.DefaultCacheDirectory), DriveLetter = letter, RemoteName = _remoteList.First(x => MappingValidation.IsOneDrive(x, _remoteList)).Name };
         MappingEditorWindow dialog = new(mapping, _settings.Mappings, _remoteList, _remotes) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Result is { } result) { SaveMappings([.. _settings.Mappings, result]); _vm.Status = L.Text("DriveSaved"); }
     }, L.Text("AddingDrive"));
@@ -244,11 +248,13 @@ public partial class MainWindow : Window
         if (MappingFromAction(sender) is not MappingRow row) return;
         await RunAsync(async ct =>
         {
-            if (_remotes is null || !RequireInactive(row.Mapping)) return;
-            await RefreshRemotesAsync(ct);
-            MappingEditorWindow dialog = new(row.Mapping, _settings.Mappings, _remoteList, _remotes) { Owner = this };
+            if (_remotes is null) return;
+            bool viewOnly = !MappingRow.CanModify(_mounts?.GetStatus(row.Mapping.Id));
+            if (!viewOnly) await RefreshRemotesAsync(ct);
+            MappingEditorWindow dialog = new(row.Mapping, _settings.Mappings, _remoteList, _remotes, viewOnly) { Owner = this };
             if (dialog.ShowDialog() == true && dialog.Result is { } result)
             {
+                if (!RequireInactive(row.Mapping)) return;
                 DriveMapping before = row.Mapping;
                 bool changesCacheIdentity = before.RemoteName != result.RemoteName || before.RemotePath != result.RemotePath ||
                     !before.CacheDirectory.Equals(result.CacheDirectory, StringComparison.OrdinalIgnoreCase) || before.CacheMode != result.CacheMode;
@@ -259,8 +265,9 @@ public partial class MainWindow : Window
                         L.Text("ConsiderExistingCache"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
                     // Keep the exact previous mapping available even after later settings saves overwrite .bak.
                     string history = _paths.NewBackupDirectory("mapping");
+                    var recovery = before.Copy(); recovery.LegacyCacheDirectory = before.CacheDirectory;
                     File.WriteAllText(Path.Combine(history, before.Id.ToString("N") + "-" + Guid.NewGuid().ToString("N") + ".json"),
-                        System.Text.Json.JsonSerializer.Serialize(before, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+                        System.Text.Json.JsonSerializer.Serialize(recovery, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
                 }
                 SaveMappings(_settings.Mappings.Select(x => x.Id == result.Id ? result : x).ToList()); _vm.Status = L.Text("DriveSaved");
             }
@@ -514,17 +521,18 @@ public partial class MainWindow : Window
         finally { LoadStartupControls(); }
     }
 
-    private async void SaveSettings_Click(object sender, RoutedEventArgs e) => await RunAsync(_ =>
+    private async void SaveSettings_Click(object sender, RoutedEventArgs e) => await RunAsync(async ct =>
     {
-        if (_store is null) return Task.CompletedTask;
+        if (_store is null) return;
         var next = SettingsStore.Deserialize(SettingsStore.Serialize(_settings));
         next.DefaultCacheDirectory = AppPaths.NormalizeSelection(DefaultCachePathBox.Text, _paths.DefaultCacheDirectory);
         next.BackupDirectory = AppPaths.NormalizeSelection(BackupPathBox.Text, _paths.DefaultBackupDirectory);
+        await PrepareCacheSettingsAsync(next, _settings, ct);
         _paths.ValidateStorage(next);
         PersistSettings(next);
         LoadSettingsControls();
+        RebuildRows();
         _vm.Status = L.Text("SettingsSaved");
-        return Task.CompletedTask;
     }, L.Text("SavingSettings"));
 
     // ANCHOR SETTINGS_COMMIT: publish the saved model only after disk and autostart succeed.
@@ -591,14 +599,15 @@ public partial class MainWindow : Window
     private void UpdateTrayText()
     {
         if (_tray is null) return;
-        _tray.Text = L.Text("RclonewinleDriveSConnected", _vm.ConnectedCount);
+        RefreshTransferTray();
     }
 
     private void SetupTray()
     {
         _tray = new Forms.NotifyIcon { Text = L.Text("Rclonewinle"), Visible = true };
         using var stream = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Resources/App.ico"))?.Stream;
-        _tray.Icon = stream is null ? System.Drawing.SystemIcons.Application : new System.Drawing.Icon(stream);
+        _trayBaseIcon = stream is null ? (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone() : new System.Drawing.Icon(stream);
+        _tray.Icon = _trayBaseIcon;
         Forms.ContextMenuStrip menu = new();
         // ANCHOR TRAY_LABELS: keep localization keys on the actual menu items.
         void Add(string key, EventHandler handler)
@@ -607,12 +616,15 @@ public partial class MainWindow : Window
             item.Tag = key;
         }
         Add("OpenRclonewinle", (_, _) => ShowFromTray());
+        menu.Opening += (_, _) => _trayStatusAnchor = Forms.Cursor.Position;
+        Add("TrayTransferStatus", (_, _) => Dispatcher.InvokeAsync(ShowTransferStatus, System.Windows.Threading.DispatcherPriority.Background));
         Add("ConnectAll", async (_, _) => await RunAsync(ConnectAllAsync, L.Text("ConnectingDrives")));
         Add("DisconnectAll", async (_, _) => { ShowFromTray(); await RunAsync(DisconnectAllAsync, L.Text("DisconnectingDrives")); });
         menu.Items.Add(new Forms.ToolStripSeparator());
         Add("Exit", async (_, _) => { ShowFromTray(); await ExitAsync(); });
         _tray.ContextMenuStrip = menu;
         _tray.DoubleClick += (_, _) => ShowFromTray();
+        StartTransferTray();
     }
 
     private void ShowFromTray() { Show(); WindowState = WindowState.Normal; Activate(); NotifyAppUpdateIfVisible(); }
@@ -637,7 +649,7 @@ public partial class MainWindow : Window
                 if (_mounts.HasRunningMounts) throw new InvalidOperationException(L.Text("DrivesAreStillActiveTheApplicationRemainsOpen"));
                 _mounts.StatusChanged -= MountStatusChanged; await _mounts.DisposeAsync();
             }
-            _tray?.ContextMenuStrip?.Dispose(); _tray?.Icon?.Dispose(); _tray?.Dispose(); _tray = null;
+            DisposeTray();
             _exiting = true; System.Windows.Application.Current.Shutdown();
         }, L.Text("DisconnectingDrivesAndExitingApplication"));
     }

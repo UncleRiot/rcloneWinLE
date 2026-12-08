@@ -7,7 +7,7 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 if (-not $Output) { $Output = Join-Path $projectRoot 'artifacts\win-x64' }
 dotnet publish (Join-Path $projectRoot 'rcloneWinLE.csproj') `
     --configuration Release --runtime win-x64 --self-contained false `
-    --output $Output --nologo -p:DebugType=none -p:DebugSymbols=false
+    --output $Output --nologo -p:DeleteExistingFiles=false -p:DebugType=none -p:DebugSymbols=false
 if ($LASTEXITCODE -ne 0) { throw 'Publish fehlgeschlagen.' }
 if ($RcloneEngine) {
     if (-not (Test-Path -LiteralPath $RcloneEngine -PathType Leaf)) { throw 'Engine-Datei nicht gefunden.' }

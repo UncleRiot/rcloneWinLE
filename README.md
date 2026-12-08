@@ -29,14 +29,14 @@ The project is in development. See `docs/VALIDATION.md` for historical build/tes
 - Create OneDrive accounts using Rclone's original configuration state machine. Sign in through the system browser and complete account and drive selection in WPF.
 - Create Crypt profiles with a dedicated OneDrive target folder, password, optional salt and filename/directory-name options. Nonempty targets are rejected for new Crypt setups; import the original configuration for existing encrypted data.
 - Browse cloud folders or enter paths manually.
-- Optional VFS file cache: Off, Minimal, Writes or Full. Off is the default. When enabled, select a local cache folder and configure size and retention. Each mapping ID has its own subdirectory.
+- Optional VFS file cache: Off, Minimal, Writes or Full. Off is the default. When enabled, configure size and retention. All mappings inherit the central cache folder; each mapping ID has its own subdirectory. Existing recovery paths remain until an offline migration is proven safe.
 - Read-only mode, per-mapping automatic connection, bounded reconnection after an Rclone process exits, Windows startup and system tray operation.
 - Per-mount diagnostic logs and version information for the app, active engine, WinFsp, .NET and process architecture.
 - Independent engine updates, import of another Rclone executable and rollback to the previous engine, separate from account configuration, cache and app.
 
 ## Processes and networking
 
-The application starts a hidden `rclone mount` process for each connected drive. It does not use the RC API or a permanent HTTP server. Rclone's built-in OAuth flow may open a temporary local callback listener **during browser sign-in**. This is not a continuously running management interface.
+The application starts a hidden `rclone mount` process for each connected drive. Each owned mount uses an authenticated local-only RC endpoint for telemetry, queued upload scheduling and process-wide bandwidth limits. There is no permanent application HTTP server. Rclone's built-in OAuth flow may open a temporary local callback listener **during browser sign-in**. The OAuth callback is independent of the per-mount RC endpoint.
 
 Active mount processes remain running during a network interruption; Rclone handles its own connection retries. If a process exits and reconnection is enabled, the app attempts up to five restarts with increasing delays. Errors and exhausted retries are shown on the mapping.
 
@@ -48,7 +48,7 @@ Disabling the file cache still requires memory and metadata. Some applications r
 
 The cache size is a target. Open files or pending uploads can exceed it. Completion of an Explorer copy operation or termination of an Rclone process does not confirm that all cached writes have reached OneDrive.
 
-Close open files and allow transfers to complete before disconnecting. Without the RC interface, this application does not automatically confirm upload completion. Cache files are never deleted when disconnecting, removing a mapping or switching engines. Pending VFS data requires the same configuration, mapping ID and cache to resume. If uncertain, leave the app running in the tray.
+Close open files and allow transfers to complete before disconnecting. The tray uses actual RC transfer and queue data and recent cached-handle I/O traces. Neither a quiet queue nor disconnecting certifies cloud consistency. Running VFS transfers cannot be cancelled individually; queued uploads can be deferred for 15 minutes or made eligible immediately. The bandwidth limit is per mount. Cache files are never deleted when disconnecting, removing a mapping or switching engines. Pending VFS data requires the same configuration, mapping ID and cache to resume. If uncertain, leave the app running in the tray.
 
 ## Configuration and protection
 
@@ -56,20 +56,20 @@ Application data is stored beside `rcloneWinLE.exe`. The program directory must 
 
 | Path | Contents |
 |---|---|
-| `settings/settings.json` | Mappings and application settings, without account passwords |
+| `Settings/settings.json` | Mappings and application settings, without account passwords |
 | `config/rclone.conf` | Original Rclone configuration, encrypted using Rclone |
 | `config/password.dpapi` | Configuration key protected by Windows DPAPI for the current user |
 | `engines/engine.json` | Active and previous engine selection |
 | `engines/v<Version>-<Hash>/` | Independently managed engine files |
 | `languages/` | English and German catalogs (embedded English fallback) |
 | `logs/` | Bounded, rotating mount logs |
-| `cache/` | Default cache, configurable globally and per mapping |
+| `cache/` | Central cache, isolated mapping-ID subdirectories |
 | `backups/` | Configurable default backup location; configuration/DPAPI, settings and mapping history |
 | `themes/` | Imported visual theme definitions |
 
 On interactive first startup, choose new setup or ZIP recovery. The wizard runs for new setup and can also be opened from Settings at any time. Its six pages cover General, Engine/WinFsp, Accounts/Crypt, Storage locations, Drives and Completion. Existing values are prefilled. The local configuration draft and any newly prepared engine remain separate until confirmation; reviewing without saving does not write settings. Microsoft sign-in and creating a Crypt target can have external effects that cannot be undone by discarding the local draft. Configuration changes require disconnected drives; review is possible while drives are connected.
 
-Existing cache paths are preserved. Backups are stored in private subdirectories of the selected backup location (Windows ACL support required). The default cache and backup paths are included in settings exports. Moving the application directory to another user or computer does not make the DPAPI key portable; use the password-protected export with credentials instead.
+Legacy paths with dirty or unverified cache metadata remain recovery paths. After uploads finish, disconnect all drives and save Storage settings again. Clean offline cache migration retains the original files and never overwrites a conflicting dirty destination. Cache modes and limits remain per drive. The Storage page shows actual VFS paths when RC can verify them. Backups are stored in private subdirectories of the selected backup location (Windows ACL support required). The default cache and backup paths are included in settings exports. Moving the application directory to another user or computer does not make the DPAPI key portable; use the password-protected export with credentials instead.
 
 Data directories have restricted user permissions. The configuration key is not stored in a plaintext file or passed in command-line text. The app does not log configuration output or passwords. Rclone mount logs may contain filenames and directory names.
 
@@ -101,6 +101,8 @@ dotnet run --project Tests/rcloneWinLE.Checks.csproj -c Release -- --rclone C:\T
 ```
 
 Alternatively, open `rcloneWinLE.slnx` in a Visual Studio version that supports .NET 10. `rcloneWinLE.csproj` in the project root is the startup project. If a bootstrap engine was not copied into a custom build, download or import the engine under **Settings → Components**.
+
+The supplied FolderProfile publishes to `artifacts/win-x64` without deleting existing files. For an existing installation, select its actual application directory as the publish destination before publishing; do not enable deletion of existing files. Close the application and finish pending transfers first. A different destination is a separate portable installation and does not automatically inherit settings or credentials. Back up the existing portable data before replacing files.
 
 For architecture and provenance, see `docs/ARCHITECTURE.md`, `docs/PORTING.md`, `NOTICE.txt` and `licenses/`.
 

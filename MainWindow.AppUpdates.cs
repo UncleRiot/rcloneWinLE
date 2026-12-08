@@ -18,6 +18,7 @@ public partial class MainWindow
             var next = SettingsStore.Deserialize(SettingsStore.Serialize(_settings));
             next.AutoCheckForUpdates = AppAutoUpdateBox.IsChecked == true;
             _store.Save(next);
+            _paths.BindCacheRoot(next);
             _settings = next;
             _vm.Status = L.Text("SettingsSaved");
         }

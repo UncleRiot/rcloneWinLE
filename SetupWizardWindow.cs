@@ -497,7 +497,8 @@ public sealed class SetupWizardWindow : Window
                 !DriveInfo.GetDrives().Any(d => d.Name.StartsWith(x + ":", StringComparison.OrdinalIgnoreCase))) ?? "O";
             try
             {
-                var mapping = new DriveMapping { DriveLetter = letter, RemoteName = remote.Name, CacheDirectory = _paths.ResolveCacheDirectory(Draft.DefaultCacheDirectory) };
+                var mapping = new DriveMapping { DriveLetter = letter, RemoteName = remote.Name, CentralCacheDirectory = _paths.ResolveCacheDirectory(Draft.DefaultCacheDirectory) };
+                _paths.BindCacheRoot(Draft);
                 var dialog = new MappingEditorWindow(mapping, Draft.Mappings, _remoteList, _remotes) { Owner = this };
                 if (dialog.ShowDialog() == true && dialog.Result is { } result) { Draft.Mappings.Add(result); Render(); }
             }
@@ -506,6 +507,7 @@ public sealed class SetupWizardWindow : Window
         AddAction(actions, "Edit", (_, _) =>
         {
             if ((list.SelectedItem as ListBoxItem)?.Tag is not DriveMapping mapping) return;
+            _paths.BindCacheRoot(Draft);
             var dialog = new MappingEditorWindow(mapping, Draft.Mappings, _remoteList, _remotes) { Owner = this };
             if (dialog.ShowDialog() == true && dialog.Result is { } result)
             {

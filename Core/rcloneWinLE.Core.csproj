@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Languages\*.json" />
+    <InternalsVisibleTo Include="rcloneWinLE.Checks" />
     <ProjectReference Include="..\ThemeToolkit\Library\PortableThemes.Core\PortableThemes.Core.csproj" />
     <PackageReference Include="SharpZipLib" Version="1.4.2" />
   </ItemGroup>

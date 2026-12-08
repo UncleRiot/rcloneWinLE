@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Adapted from Rclone UI 3.7.7 lib/rclone/mount.ts and lib/rclone/api.ts.
 // Changed 2026-11-18: WPF/CLI lifecycle, isolated Windows consoles, bounded retries,
-// explicit drive letters, no Remote Control HTTP daemon, no forced mount termination.
+// explicit drive letters, authenticated per-mount loopback RC, no forced mount termination.
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
@@ -17,6 +17,7 @@ public sealed record MountStatus(Guid MappingId, MountState State, string Messag
     int? ProcessId = null, int? ExitCode = null)
 {
     internal MountMessage? Localization { get; init; }
+    public DateTimeOffset? ProcessStartedAt { get; init; }
     public string DisplayMessage => Localization?.ToString() ?? Message;
 }
 
@@ -73,6 +74,54 @@ public sealed class MountService : IAsyncDisposable
         ? runtime.Status
         : new MountStatus(id, MountState.Disconnected, L.Text("Disconnected")) { Localization = MountMessage.Key("Disconnected") };
 
+    public async Task<TrayTransferSnapshot?> ReadTransferSnapshotAsync(Guid id, DateTimeOffset start, CancellationToken ct = default)
+    {
+        if (!_mounts.TryGetValue(id, out var runtime) || runtime.Status.ProcessStartedAt != start ||
+            runtime.Status.ProcessId is not int pid || runtime.Rc is not { } rc) return null;
+        var result = await TrayTransferStatus.ReadLiveAsync(rc, pid, runtime.Mapping, _logDirectory, start, runtime.Status.State == MountState.Connected, ct).ConfigureAwait(false);
+        return runtime.Status.ProcessStartedAt == start && runtime.Status.ProcessId == pid && ReferenceEquals(runtime.Rc, rc) ? result : null;
+    }
+
+    public async Task SetUploadExpiryAsync(Guid id, DateTimeOffset start, long queueId, string name, double expiry, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var (rc, pid) = CurrentControl(id, start);
+            var queue = await rc.CallAsync(pid, "vfs/queue", ct: ct).ConfigureAwait(false);
+            if (!TrayTransferStatus.IsWaiting(queue, queueId, name)) throw new InvalidOperationException(L.Text("TrayNoLongerWaiting"));
+            await rc.CallAsync(pid, "vfs/queue-set-expiry", new { id = queueId, expiry }, ct).ConfigureAwait(false);
+            // The documented API does not stop a transfer that began during this request.
+            if (expiry > 0)
+            {
+                var after = await rc.CallAsync(pid, "vfs/queue", ct: ct).ConfigureAwait(false);
+                if (!TrayTransferStatus.IsWaiting(after, queueId, name, requireDeferred: true))
+                    throw new InvalidOperationException(L.Text("TrayNoLongerWaiting"));
+            }
+        }
+        finally { _gate.Release(); }
+    }
+
+    public async Task SetTransferLimitAsync(Guid id, DateTimeOffset start, string rate, CancellationToken ct = default)
+    {
+        if (rate is not ("1M" or "off")) throw new ArgumentException(nameof(rate));
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var (rc, pid) = CurrentControl(id, start);
+            await rc.CallAsync(pid, "core/bwlimit", new { rate }, ct).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
+    }
+
+    private (MountRcSession Rc, int Pid) CurrentControl(Guid id, DateTimeOffset start)
+    {
+        if (!_mounts.TryGetValue(id, out var runtime) || runtime.Status.ProcessStartedAt != start ||
+            runtime.Status.ProcessId is not int pid || runtime.Rc is not { } rc || runtime.Host is null || runtime.Host.HasExited)
+            throw new InvalidOperationException(L.Text("TrayUnavailable"));
+        return (rc, pid);
+    }
+
     public string GetDisconnectWarning(Guid id)
     {
         if (!_mounts.TryGetValue(id, out var runtime) || runtime.Mapping.ReadOnly)
@@ -126,6 +175,38 @@ public sealed class MountService : IAsyncDisposable
         finally { _gate.Release(); }
     }
 
+    // ANCHOR TRANSFER_RECOVERY: never kill a mount or delete its cache to cancel VFS I/O.
+    // Stop/restart is a whole-mount operation and requires explicit UI confirmation.
+    public async Task RecoverTransferMountAsync(Guid id, DateTimeOffset start, bool restart, CancellationToken ct = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (!_mounts.TryGetValue(id, out var runtime) || runtime.Status.ProcessStartedAt != start ||
+                runtime.Host is null || runtime.Host.HasExited)
+                throw new InvalidOperationException(L.Text("TrayUnavailable"));
+            await StopCoreAsync(runtime, ct).ConfigureAwait(false);
+            if (!restart) return;
+            ct.ThrowIfCancellationRequested();
+            runtime.Desired = true;
+            try { await StartCoreAsync(runtime, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException)
+            {
+                runtime.Desired = false;
+                await CancelStartAsync(runtime).ConfigureAwait(false);
+                throw;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or
+                                        JsonException or Win32Exception or TimeoutException)
+            {
+                ScheduleReconnect(runtime, MountMessage.Raw(ex.Message));
+                throw;
+            }
+        }
+        finally { _gate.Release(); }
+    }
+
     public async Task DisconnectAsync(Guid id, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -167,7 +248,7 @@ public sealed class MountService : IAsyncDisposable
         if (runtime.Host is not null && !runtime.Host.HasExited)
             throw new InvalidOperationException(L.Text("ThePreviousRcloneProcessIsStillActive"));
         runtime.Host?.Dispose();
-        runtime.Host = null;
+        runtime.Host = null; runtime.Rc = null;
         if (IsDrivePresent(runtime.Mapping.DriveLetter))
         {
             runtime.Desired = false; // Never wait to take over a drive owned by another application.
@@ -211,11 +292,16 @@ public sealed class MountService : IAsyncDisposable
         }
         Directory.CreateDirectory(_logDirectory);
         if (runtime.Mapping.CacheMode != VfsCacheMode.Off)
+        {
+            if (!Path.IsPathFullyQualified(runtime.Mapping.CacheDirectory)) throw new InvalidOperationException(L.Text("TheFileCacheRequiresAnAbsoluteLocalFolder"));
             Directory.CreateDirectory(runtime.Mapping.EffectiveCacheDirectory);
+        }
         runtime.StartedAt = DateTimeOffset.UtcNow;
+        var rc = MountRcSession.Create();
+        runtime.Rc = rc;
         runtime.Host = WindowsMountHost.Start(engine,
-            MountArguments.Build(runtime.Mapping, _configPath, Path.Combine(_logDirectory, runtime.Mapping.Id.ToString("N") + ".log")),
-            environment);
+            MountArguments.Build(runtime.Mapping, _configPath, Path.Combine(_logDirectory, runtime.Mapping.Id.ToString("N") + ".log"), rc.Address),
+            rc.EnvironmentForMount(environment));
         SetStatus(runtime, MountState.Connecting, MountMessage.Key("MountingDrive"));
         var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
         while (DateTimeOffset.UtcNow < deadline)
@@ -225,7 +311,7 @@ public sealed class MountService : IAsyncDisposable
             {
                 int? exit = runtime.Host.ExitCode;
                 runtime.Host.Dispose();
-                runtime.Host = null;
+                runtime.Host = null; runtime.Rc = null;
                 runtime.LastExitCode = exit;
                 throw new InvalidOperationException(L.Text("RcloneEndedTheMountCodeCheckWinfspAnd", exit));
             }
@@ -258,7 +344,7 @@ public sealed class MountService : IAsyncDisposable
                 throw new TimeoutException(L.Text("RcloneForIsNotYetRespondingToThe", runtime.Mapping.MountPoint));
             runtime.LastExitCode = runtime.Host.ExitCode;
             runtime.Host.Dispose();
-            runtime.Host = null;
+            runtime.Host = null; runtime.Rc = null;
             SetStatus(runtime, MountState.Disconnected, DisconnectedMessage(runtime.Mapping));
         }
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException or
@@ -303,7 +389,7 @@ public sealed class MountService : IAsyncDisposable
                                 {
                                     runtime.LastExitCode = runtime.Host.ExitCode;
                                     runtime.Host.Dispose();
-                                    runtime.Host = null;
+                                    runtime.Host = null; runtime.Rc = null;
                                     if (runtime.Desired)
                                         ScheduleReconnect(runtime, MountMessage.Key("RcloneExitedCode", runtime.LastExitCode));
                                     else
@@ -377,7 +463,7 @@ public sealed class MountService : IAsyncDisposable
     private void SetStatus(MountRuntime runtime, MountState state, MountMessage message)
     {
         var next = new MountStatus(runtime.Mapping.Id, state, message.ToString(),
-            runtime.Host?.ProcessId, runtime.LastExitCode) { Localization = message };
+            runtime.Host?.ProcessId, runtime.LastExitCode) { Localization = message, ProcessStartedAt = runtime.Host is null ? null : runtime.StartedAt };
         if (next == runtime.Status) return;
         runtime.Status = next;
         StatusChanged?.Invoke(this, runtime.Status);
@@ -450,6 +536,7 @@ public sealed class MountService : IAsyncDisposable
     {
         public DriveMapping Mapping { get; } = mapping;
         public WindowsMountHost? Host;
+        public MountRcSession? Rc;
         public bool Desired;
         public int RetryCount;
         public DateTimeOffset NextRetry;

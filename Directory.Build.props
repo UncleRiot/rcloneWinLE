@@ -4,7 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>14.0</LangVersion>
     <Deterministic>true</Deterministic>
-    <Version>0.7.4.8</Version>
+    <Version>0.7.5.21</Version>
     <Product>rcloneWinLE</Product>
   </PropertyGroup>
   <!-- Application authorship must not overwrite third-party toolkit metadata. -->

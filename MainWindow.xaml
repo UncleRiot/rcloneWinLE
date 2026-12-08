@@ -118,7 +118,7 @@
                                         <Button Style="{StaticResource IconButton}" Click="OpenActions_Click" ToolTip="{loc:Loc UiDriveActions}" AutomationProperties.Name="{loc:Loc UiDriveActions}">
                                             <Path Style="{StaticResource SmallIcon}" Data="{StaticResource MoreIcon}"/>
                                             <Button.ContextMenu><ContextMenu Placement="Bottom" IsEnabled="{Binding PlacementTarget.IsEnabled, RelativeSource={RelativeSource Self}}" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                                                <MenuItem Header="{loc:Loc Edit}" Click="EditMapping_Click" IsEnabled="{Binding CanEdit}"/>
+                                                <MenuItem Header="{loc:Loc Edit}" Click="EditMapping_Click"/>
                                                 <MenuItem Header="{loc:Loc CheckConnection}" Click="Probe_Click"/>
                                                 <Separator/>
                                                 <MenuItem Header="{loc:Loc RemoveDrive}" Click="RemoveMapping_Click" IsEnabled="{Binding CanEdit}"/>
@@ -198,6 +198,7 @@
                             <TextBlock Text="{loc:Loc WizardStorage}" Style="{StaticResource SettingsHeading}"/>
                             <TextBlock Text="{loc:Loc WizardDefaultCache}" Margin="0,0,0,4"/>
                             <DockPanel Margin="0,0,0,8"><Button DockPanel.Dock="Right" Content="{loc:Loc Browse}" Click="BrowseDefaultCache_Click" Margin="6,0,0,0"/><TextBox x:Name="DefaultCachePathBox" AutomationProperties.Name="{loc:Loc WizardDefaultCache}"/></DockPanel>
+                            <TextBlock x:Name="CacheOverridesText" TextWrapping="Wrap" Style="{StaticResource NoteText}" Margin="0,0,0,8"/>
                             <TextBlock Text="{loc:Loc WizardBackupFolder}" Margin="0,4,0,4"/>
                             <DockPanel Margin="0,0,0,8"><Button DockPanel.Dock="Right" Content="{loc:Loc Browse}" Click="BrowseBackupPath_Click" Margin="6,0,0,0"/><TextBox x:Name="BackupPathBox" AutomationProperties.Name="{loc:Loc WizardBackupFolder}"/></DockPanel>
                             <TextBlock Text="{loc:Loc WizardStorageInfo}" Style="{StaticResource NoteText}"/>
@@ -229,13 +230,6 @@
                             <Separator Margin="0,10"/>
                             <DockPanel Margin="0,0,0,5"><TextBlock Text="{loc:Loc Winfsp}" FontWeight="SemiBold" Margin="0,0,10,0"/><TextBlock Text="{Binding WinFsp}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/></DockPanel>
                             <WrapPanel><Button Content="{loc:Loc WinfspDownload}" Click="WinFsp_Click"/><Button Content="{loc:Loc RefreshAbout}" Click="RefreshAbout_Click"/></WrapPanel>
-                        </StackPanel></ScrollViewer>
-                    </TabItem>
-                    <TabItem Header="{loc:Loc Diagnostics}" Style="{StaticResource SettingsNavItem}">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="12">
-                            <TextBlock Text="{loc:Loc Diagnostics}" Style="{StaticResource SettingsHeading}"/>
-                            <WrapPanel><Button Content="{loc:Loc OpenLogFolder}" Click="Logs_Click"/><Button Content="{loc:Loc OpenAppData}" Click="DataFolder_Click"/></WrapPanel>
-                            <TextBlock Text="{loc:Loc MountLogsAreLimitedAndRotatedTheyMay}" Style="{StaticResource NoteText}"/>
                         </StackPanel></ScrollViewer>
                     </TabItem>
                     <TabItem Header="{loc:Loc WizardTitle}" Style="{StaticResource SettingsNavItem}">
@@ -290,6 +284,36 @@
                                 <WrapPanel><Button Content="{loc:Loc OpenLicenseFiles}" Click="Licenses_Click"/><Button Content="{loc:Loc RcloneDocumentation}" Click="RcloneDocs_Click"/></WrapPanel>
                             </StackPanel>
                         </ScrollViewer>
+                    </TabItem>
+                    <TabItem Header="{loc:Loc Diagnostics}" Style="{StaticResource SettingsNavItem}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="12">
+                            <TextBlock Text="{loc:Loc Diagnostics}" Style="{StaticResource SettingsHeading}"/>
+                            <WrapPanel><Button Content="{loc:Loc OpenLogFolder}" Click="Logs_Click"/><Button Content="{loc:Loc OpenAppData}" Click="DataFolder_Click"/></WrapPanel>
+                            <TextBlock Text="{loc:Loc MountLogsAreLimitedAndRotatedTheyMay}" Style="{StaticResource NoteText}"/>
+                        </StackPanel></ScrollViewer>
+                    </TabItem>
+                    <TabItem Header="{loc:Loc TrayDebug}" Style="{StaticResource SettingsNavItem}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="12">
+                            <TextBlock Text="{loc:Loc TrayDebug}" Style="{StaticResource SettingsHeading}"/>
+                            <CheckBox x:Name="TrayDebugEnabled" Content="{loc:Loc TrayDebugEnable}" Checked="TrayDebug_Changed" Unchecked="TrayDebug_Changed"/>
+                            <TextBlock Text="{loc:Loc TrayDebugState}" Style="{StaticResource SectionLabel}"/>
+                            <ComboBox x:Name="TrayDebugState" SelectedIndex="0" SelectionChanged="TrayDebug_Changed" IsEnabled="{Binding IsChecked, ElementName=TrayDebugEnabled}" HorizontalAlignment="Left" MinWidth="220">
+                                <ComboBoxItem Content="{loc:Loc TrayIdle}" Tag="idle"/>
+                                <ComboBoxItem Content="{loc:Loc TrayUpload}" Tag="upload"/>
+                                <ComboBoxItem Content="{loc:Loc TrayDownload}" Tag="download"/>
+                                <ComboBoxItem Content="{loc:Loc TrayMixed}" Tag="mixed"/>
+                                <ComboBoxItem Content="{loc:Loc TrayUnknownDirection}" Tag="unknown"/>
+                                <ComboBoxItem Content="{loc:Loc TrayUnavailable}" Tag="unavailable"/>
+                                <ComboBoxItem Content="{loc:Loc TrayCacheRead}" Tag="cacheRead"/>
+                                <ComboBoxItem Content="{loc:Loc TrayCacheWrite}" Tag="cacheWrite"/>
+                                <ComboBoxItem Content="{loc:Loc TrayWaitingUpload}" Tag="waiting"/>
+                                <ComboBoxItem Content="{loc:Loc TrayError}" Tag="error"/>
+                            </ComboBox>
+                            <TextBlock Text="{loc:Loc TrayDebugNote}" Style="{StaticResource NoteText}"/>
+                            <TextBlock Text="{loc:Loc TrayDiagnosticExport}" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Text="{loc:Loc TrayDiagnosticNote}" Style="{StaticResource NoteText}"/>
+                            <Button Content="{loc:Loc TrayDiagnosticExport}" Click="ExportTransferDiagnostic_Click" HorizontalAlignment="Left"/>
+                        </StackPanel></ScrollViewer>
                     </TabItem>
                 </TabControl>
             </TabItem>

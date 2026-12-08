@@ -15,6 +15,7 @@ public static class AppIdentity
     public const string ReleasesApiUrl = "https://api.github.com/repos/" + Owner + "/" + Repository + "/releases?per_page=100";
     public const string UserAgent = Repository;
     public static Version CurrentVersion => typeof(AppIdentity).Assembly.GetName().Version!;
+    public static string WindowTitle => $"{Repository} – {CurrentVersion.ToString(4)}";
     public static string Author => typeof(AppIdentity).Assembly.GetCustomAttribute<AssemblyCompanyAttribute>()?.Company ?? string.Empty;
     public static string Copyright => typeof(AppIdentity).Assembly.GetCustomAttribute<AssemblyCopyrightAttribute>()?.Copyright ?? string.Empty;
 }

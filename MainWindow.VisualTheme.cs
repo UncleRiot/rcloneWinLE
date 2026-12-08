@@ -179,6 +179,7 @@ public partial class MainWindow
             next.VisualThemeId = id;
             next.VisualThemeReducedMotion = VisualThemeMotionBox.IsChecked == true;
             _store.Save(next);
+            _paths.BindCacheRoot(next);
             _settings = next;
             UpdateVisualThemeButtons();
             _vm.Status = L.Text("SettingsSaved");

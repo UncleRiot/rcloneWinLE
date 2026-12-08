@@ -12,6 +12,7 @@ public partial class MainWindow
     {
         LoadStartupControls();
         DefaultCachePathBox.Text = _paths.ResolveCacheDirectory(_settings.DefaultCacheDirectory);
+        RefreshCacheOverrides();
         BackupPathBox.Text = _paths.ResolveBackupDirectory(_settings.BackupDirectory);
         RefreshPreferenceChoices();
         RefreshAppUpdatePresentation();
@@ -159,6 +160,7 @@ public partial class MainWindow
         var store = _store ?? throw new InvalidOperationException(L.Text("ArchiveInvalid"));
         var secrets = _secrets ?? throw new InvalidOperationException(L.Text("ArchiveInvalid"));
         AppSettings previous = _settings;
+        await PrepareCacheSettingsAsync(data.Settings, previous, ct, importing: true, replacingCredentials: restore);
         string backup = _paths.NewBackupDirectory("settings");
         string settingsBackupFile = Path.Combine(backup, "settings.json");
         bool previousSettingsExisted = File.Exists(_paths.SettingsFile);

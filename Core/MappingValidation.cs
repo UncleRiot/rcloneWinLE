@@ -5,20 +5,23 @@ namespace RcloneWinLE.Core;
 public static partial class MappingValidation
 {
     // SSOT-REMOTE-SCOPE: Only OneDrive and crypt chains ending in OneDrive may be mounted.
-    public static bool IsOneDrive(RemoteInfo remote, IReadOnlyList<RemoteInfo> remotes)
+    public static bool IsOneDrive(RemoteInfo remote, IReadOnlyList<RemoteInfo> remotes) =>
+        string.Equals(ResolveBackend(remote, remotes), "onedrive", StringComparison.OrdinalIgnoreCase);
+
+    public static string? ResolveBackend(RemoteInfo remote, IReadOnlyList<RemoteInfo> remotes)
     {
         HashSet<string> visited = new(StringComparer.Ordinal);
         RemoteInfo? current = remote;
         while (current is not null && visited.Add(current.Name))
         {
-            if (current.Type.Equals("onedrive", StringComparison.OrdinalIgnoreCase)) return true;
-            if (!current.IsCrypt || string.IsNullOrWhiteSpace(current.Target)) return false;
+            if (!current.IsCrypt) return current.Type;
+            if (string.IsNullOrWhiteSpace(current.Target)) return null;
             int separator = current.Target.IndexOf(':');
-            if (separator <= 0) return false;
+            if (separator <= 0) return null;
             string parent = current.Target[..separator];
             current = remotes.FirstOrDefault(x => x.Name == parent);
         }
-        return false;
+        return null;
     }
 
     public static IReadOnlyList<string> Validate(DriveMapping mapping, IEnumerable<DriveMapping> mappings,
@@ -41,7 +44,7 @@ public static partial class MappingValidation
         if (!Enum.IsDefined(mapping.CacheMode)) errors.Add(L.Text("TheCacheModeIsInvalid"));
         if (mapping.CacheMode != VfsCacheMode.Off)
         {
-            if (string.IsNullOrWhiteSpace(mapping.CacheDirectory) || !Path.IsPathFullyQualified(mapping.CacheDirectory))
+            if (!string.IsNullOrEmpty(mapping.CacheDirectory) && !Path.IsPathFullyQualified(mapping.CacheDirectory))
                 errors.Add(L.Text("TheFileCacheRequiresAnAbsoluteLocalFolder"));
             if (mapping.CacheMaxSizeGiB < 1 || mapping.CacheMaxSizeGiB > 1_048_576) errors.Add(L.Text("CacheSize1To1048576Gib"));
             if (mapping.CacheMaxAgeHours < 1 || mapping.CacheMaxAgeHours > 87600) errors.Add(L.Text("CacheAge1To87600Hours"));

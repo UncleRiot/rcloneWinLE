@@ -12,6 +12,9 @@
     <ApplicationIcon>Resources\App.ico</ApplicationIcon>
     <ImplicitUsings>disable</ImplicitUsings>
     <PublishTrimmed>false</PublishTrimmed>
+    <!-- PORTABLE_PUBLISH: runtime data is never a build or publish input. -->
+    <DeleteExistingFiles Condition="'$(DeleteExistingFiles)' == ''">false</DeleteExistingFiles>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Settings/**;settings/**;config/**;engines/**;cache/**;backups/**;themes/**;logs/**;artifacts/**</DefaultItemExcludes>
     <!-- The app project owns only root-level source and XAML files.
          Core and Tests compile separately; nested generated obj files must not enter this assembly. -->
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -30,4 +33,8 @@
     <Resource Include="Resources\App.ico" />
     <Resource Include="Resources\Molotov.png" />
   </ItemGroup>
+  <!-- Reject destructive folder-publish requests before SDK publish preparation. -->
+  <Target Name="ProtectPortablePublish" BeforeTargets="PrepareForPublish;ComputeFilesToPublish" Condition="'$(DeleteExistingFiles)' == 'true'">
+    <Error Text="Portable rcloneWinLE data must be preserved. Disable DeleteExistingFiles in the publish profile." />
+  </Target>
 </Project>

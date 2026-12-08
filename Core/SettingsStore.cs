@@ -22,6 +22,9 @@ public sealed class SettingsStore(string path, Func<string>? newBackupDirectory 
     {
         AppSettings settings = JsonSerializer.Deserialize<AppSettings>(data, Options)
             ?? throw new InvalidDataException(L.Text("TheSettingsFileIsEmptyOrInvalid"));
+        if (settings.Mappings is not null && settings.DefaultCacheDirectory is not null)
+            foreach (var mapping in settings.Mappings)
+                if (mapping is not null) mapping.CentralCacheDirectory = settings.DefaultCacheDirectory;
         Validate(settings);
         return settings;
     }

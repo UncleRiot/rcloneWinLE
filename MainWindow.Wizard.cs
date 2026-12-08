@@ -57,6 +57,7 @@ public partial class MainWindow
     {
         if (_mounts?.HasRunningMounts == true) throw new InvalidOperationException(L.Text("DisconnectAllDrivesFirstEngineAndAccountConfiguration"));
         if (_engine is null) throw new InvalidOperationException(L.Text("SetUpAnRcloneEngineUnderAboutEngine"));
+        _paths.BindCacheRoot(wizard.Draft);
         _paths.ValidateStorage(wizard.Draft);
         // Preserve existing cache identity and warn before removing or repointing a mapping.
         foreach (var before in _settings.Mappings.Where(m => m.CacheMode != VfsCacheMode.Off && Directory.Exists(m.EffectiveCacheDirectory)))

@@ -27,6 +27,8 @@ internal static class Program
         try
         {
             CheckModels();
+            CheckTrayTransfers();
+            CheckCentralCache();
             CheckSettings();
             CheckAppReleases();
             CheckLocalizationAndArchives();
@@ -51,6 +53,138 @@ internal static class Program
         Console.WriteLine("PASS: " + description);
     }
 
+    private static void CheckTrayTransfers()
+    {
+        var now = DateTimeOffset.Parse("2026-12-01T12:00:02Z");
+        var start = now.AddMinutes(-1);
+        const string active = """
+            {"time":"2026-12-01T12:00:01.123456789Z","stats":{"transferring":[{"name":"folder/a.txt","dstFs":"cloud:","percentage":42},{"name":"b.txt","srcFs":"cloud:","percentage":73},{"name":"c.txt"}]}}
+            """;
+        var snapshot = TrayTransferStatus.Parse(active, start, now);
+        Check(snapshot is not null && snapshot.Transfers.Count == 3, "Tray parses active JSON stats including nanosecond timestamp");
+        Check(snapshot!.Transfers[0] == new TrayTransfer("a.txt", TransferDirection.Upload, 42), "Streaming upload and file name");
+        Check(snapshot.Transfers[1].Direction == TransferDirection.Download, "VFS download without destination filesystem");
+        Check(snapshot.Transfers[2].Direction == TransferDirection.Unknown && snapshot.Transfers[2].Percent is null, "Missing direction/progress stays unknown");
+        Check(TrayTransferStatus.Parse(active, now, now) is null, "Previous mount session ignored");
+        Check(TrayTransferStatus.Parse(active, start, now.AddSeconds(10)) is null, "Stale snapshot ignored");
+        Check(TrayTransferStatus.Parse("{", start, now) is null, "Partial log record ignored");
+        Check(TrayTransferStatus.Parse("""{"time":"2026-12-01T12:00:02Z","stats":{}}""", start, now)?.Transfers.Count == 0, "Idle snapshot clears activity");
+        using var live = JsonDocument.Parse("""{"bytes":100,"transferring":[{"name":"private/path.txt","srcFs":":local{ABC}://?/D:/cache","dstFs":"cloud:","bytes":100,"size":1000}]}""");
+        var progress = new TransferProgress();
+        for (int i = 0; i <= 30; i++)
+        {
+            var sample = TrayTransferStatus.ParseTransfers(live.RootElement, true);
+            progress.Observe(sample, true, 100, now.AddSeconds(i * 2));
+            Check(sample[0].Direction == TransferDirection.Upload, "Disambiguated local filesystem is recognized");
+            Check(sample[0].Stalled == (i == 30), "Stall threshold uses consecutive byte observations");
+        }
+        var resumed = TrayTransferStatus.ParseTransfers(live.RootElement, true);
+        resumed[0] = resumed[0] with { Bytes = 200 };
+        progress.Observe(resumed, true, 200, now.AddSeconds(62));
+        Check(!resumed[0].Stalled && progress.BytesPerSecond == 50, "Progress clears stall and computes observed byte rate");
+        var lost = TrayTransferStatus.ParseTransfers(live.RootElement, true);
+        progress.Observe(lost, false, null, now.AddSeconds(64));
+        Check(!lost[0].Stalled && progress.BytesPerSecond is null, "Missing RC sample is not interpreted as zero speed");
+        var again = TrayTransferStatus.ParseTransfers(live.RootElement, true);
+        progress.Observe(again, true, 100, now.AddSeconds(66));
+        Check(!again[0].Stalled && progress.BytesPerSecond is null, "Recovery after RC failure starts a new baseline");
+        var inactive = new List<TrayTransfer> { new("read.bin", TransferDirection.Download, 4) { NoProgressSeconds = 60 }, new("write.bin", TransferDirection.Upload, 8) { NoProgressSeconds = 60 }, new("read2.bin", TransferDirection.Download, 4) { NoProgressSeconds = 59 } };
+        TrayTransferStatus.ClassifyInactiveReads(inactive);
+        Check(inactive[0].Phase == TransferPhase.InactiveRead && !inactive[0].Stalled, "Download inactivity is not a confirmed stall regardless of cache mode");
+        Check(inactive[1].Stalled && inactive[2].Phase == TransferPhase.Active, "Uploads and recent downloads retain their state");
+        var log = new[] { """{"time":"2026-12-01T12:00:01Z","msg":"HTTP status 429: private/path.txt"}""",
+            """{"time":"2026-12-01T12:00:01Z","msg":"rc: reply status 503 private/path.txt"}""" };
+        var codes = TransferDiagnostic.Classify(log, start, now);
+        Check(codes.SequenceEqual(new[] { 429 }), "Diagnostic classification ignores RC history and emits only recognized numeric codes");
+        var native = NativeLogDiagnostic.Analyze(new[] {
+            """{"time":"2026-12-01T12:00:01Z","level":"error","msg":"failed to download: connection reset by peer private/path.txt"}""",
+            """{"time":"2026-12-01T12:00:01Z","level":"debug","msg":"rc: reply status 503"}""",
+            """{"time":"2026-12-01T12:00:01Z","level":"warning","msg":"HTTP status 429"}""",
+            """{"time":"2026-12-01T11:00:01Z","level":"error","msg":"disk full"}"""
+        }, start, now);
+        Check(native.Errors == 1 && native.RecentErrors == 1 && native.Connection == 1 && native.VfsRead == 1 && native.DiskSpace == 0 && native.HttpStatusCodes.SequenceEqual(new[] { 429 }), "Native log classification excludes stale and RC debug records");
+        var downloader = NativeLogDiagnostic.Analyze(new[] {
+            """{"time":"2026-12-01T12:00:01Z","level":"error","msg":"vfs cache: failed to download: context canceled"}""",
+            """{"time":"2026-12-01T12:00:01Z","level":"info","msg":"vfs cache: downloader: error count now 1: context canceled"}""",
+            """{"time":"2026-12-01T12:00:01Z","level":"info","msg":"vfs cache: downloader: resetting error count to 0"}"""
+        }, start, now);
+        Check(downloader.DownloaderCancelled == 1 && downloader.DownloaderErrorCountReports == 1 && downloader.DownloaderRecoveries == 1, "Native downloader stages include INFO counter and recovery records");
+        var fingerprints = NativeLogDiagnostic.Analyze(new[] {
+            """{"time":"2026-12-01T12:00:01Z","level":"debug","msg":"vfs cache: checking remote fingerprint PRIVATE against cached fingerprint PRIVATE"}""",
+            """{"time":"2026-12-01T12:00:01Z","level":"debug","msg":"vfs cache: removing cached entry as stale (remote fingerprint PRIVATE != cached fingerprint PRIVATE)"}""",
+            """{"time":"2026-12-01T12:00:01Z","level":"debug","msg":"vfs cache: remote object has changed but local object modified - keeping it (remote fingerprint PRIVATE != cached fingerprint PRIVATE)"}""",
+            """{"time":"2026-12-01T12:00:01Z","level":"error","msg":"vfs cache item: corrupt metadata: PRIVATE"}"""
+        }, start, now);
+        Check(fingerprints.FingerprintChecks == 1 && fingerprints.FingerprintInvalidations == 1 && fingerprints.FingerprintDirtyConflicts == 1 && fingerprints.CacheMetadataErrors == 1, "Native fingerprint diagnostics distinguish checks, invalidations and dirty conflicts");
+        Check(!JsonSerializer.Serialize(fingerprints).Contains("PRIVATE", StringComparison.Ordinal), "No fingerprint values exported");
+        var correlated = NativeLogDiagnostic.Analyze(new[] {
+            """{"time":"2026-12-01T12:00:01Z","level":"error","object":"private/a/read.bin","msg":"vfs cache: failed to download: context canceled"}""",
+            """{"time":"2026-12-01T12:00:01Z","level":"debug","object":"private/b/read.bin","msg":"vfs cache: removing cached entry as stale (remote fingerprint PRIVATE != cached fingerprint PRIVATE)"}""",
+            """{"time":"2026-12-01T12:00:01Z","level":"error","msg":"context canceled"}"""
+        }, start, now);
+        var readA = new TrayTransfer("read.bin", TransferDirection.Download, 4) { FullPath = "private/a/read.bin" };
+        var readB = readA with { FullPath = "private/b/read.bin" };
+        Check(TrayTransferStatus.HasNativeEvent(correlated, readA, NativeTransferEvent.Cancelled) &&
+            !TrayTransferStatus.HasNativeEvent(correlated, readB, NativeTransferEvent.Cancelled), "Same basename does not merge unrelated native events");
+        Check(TrayTransferStatus.HasNativeEvent(correlated, readB, NativeTransferEvent.FingerprintInvalidation) &&
+            !TrayTransferStatus.HasNativeEvent(correlated, readA, NativeTransferEvent.FingerprintInvalidation), "Fingerprint invalidation is attributed only to matching object");
+        Check(!TrayTransferStatus.HasNativeEvent(correlated, readA, NativeTransferEvent.Cancelled, now), "Older cancellations do not count after later progress");
+        Check(correlated.UnattributedTransferEvents == 1 && !JsonSerializer.Serialize(correlated).Contains("private/", StringComparison.Ordinal), "Unmatched events counted and object names never exported");
+        Check(!JsonSerializer.Serialize(native).Contains("private/path.txt", StringComparison.Ordinal), "Native diagnostic does not export raw text");
+        Check(progress.ObserveErrors(116) is null && progress.ObserveErrors(116) == 0 && progress.ObserveErrors(118) == 2 && progress.ObserveErrors(0) is null, "Error deltas distinguish historical errors and resets");
+        var diagnostic = new TransferDiagnostic(true, true, 100, 0, 1, 1, 60, 2, 1, 1000, 0, false, codes);
+        string report = JsonSerializer.Serialize(diagnostic);
+        Check(!report.Contains("private/path.txt", StringComparison.Ordinal) && report.Contains("429", StringComparison.Ordinal), "Diagnostic DTO contains no source text");
+
+    }
+
+    private static void CheckCentralCache()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "rcloneWinLE-cache-migration-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var mapping = new DriveMapping { RemoteName = "OneDrive", CacheMode = VfsCacheMode.Full, CentralCacheDirectory = dir };
+            var settings = new AppSettings { DefaultCacheDirectory = dir, Mappings = [mapping] };
+            var bytes = SettingsStore.Serialize(settings);
+            using var json = JsonDocument.Parse(bytes);
+            Check(!json.RootElement.GetProperty("Mappings")[0].TryGetProperty("CacheDirectory", out _), "Normal mappings do not persist a duplicate cache root");
+            Check(SettingsStore.Deserialize(bytes).Mappings[0].EffectiveCacheDirectory == mapping.EffectiveCacheDirectory, "Central root and mapping identity survive roundtrip");
+            mapping.LegacyCacheDirectory = Path.Combine(dir, "old");
+            Check(SettingsStore.Deserialize(SettingsStore.Serialize(settings)).Mappings[0].LegacyCacheDirectory == mapping.LegacyCacheDirectory, "Legacy recovery root is retained exactly");
+            string source = mapping.EffectiveCacheDirectory, destination = Path.Combine(dir, "new", mapping.Id.ToString("N"));
+            string data = Path.Combine(source, "vfs", "file"), meta = Path.Combine(source, "vfsMeta", "file");
+            Directory.CreateDirectory(Path.GetDirectoryName(data)!); Directory.CreateDirectory(Path.GetDirectoryName(meta)!);
+            File.WriteAllText(data, "content");
+            Check(!CentralCacheMigration.IsClean(source), "Missing VFS metadata blocks cache migration");
+            File.WriteAllText(meta, """{"Dirty":true}""");
+            Check(!CentralCacheMigration.IsClean(source), "Dirty metadata blocks cache migration");
+            bool blocked = false;
+            try { CentralCacheMigration.CopyCleanCache(source, destination, p => Directory.CreateDirectory(p), CancellationToken.None); }
+            catch (IOException) { blocked = true; }
+            Check(blocked && !Directory.Exists(destination), "Pending cache is not relocated");
+            File.WriteAllText(meta, """{"Dirty":false}""");
+            Check(CentralCacheMigration.IsClean(source), "Paired clean VFS metadata permits offline copy");
+            CentralCacheMigration.CopyCleanCache(source, destination, p => Directory.CreateDirectory(p), CancellationToken.None);
+            Check(File.ReadAllText(Path.Combine(destination, "vfs", "file")) == "content" && File.Exists(data), "Offline copy retains source cache");
+            Check(TrayTransferStatus.VerifyCachePath(Path.Combine(destination, "vfs", "remote"), Path.Combine(destination, "vfsMeta", "remote"), destination), "Actual VFS paths verify against the isolated root");
+            Check(!TrayTransferStatus.VerifyCachePath(Path.Combine(source, "vfs"), Path.Combine(source, "vfsMeta"), destination), "Wrong RC cache path is detected");
+            var args = MountArguments.Build(mapping, "config", "log", "127.0.0.1:12345");
+            Check(args.Contains("--rc") && args.Contains("--rc-no-auth=false") && args.Contains("127.0.0.1:12345") && !args.Contains("--rc-pass"), "Owned loopback RC arguments do not expose credentials");
+            Check(args[args.IndexOf("--log-level") + 1] == "INFO", "Startup logging does not reveal RC environment credentials");
+            var now = DateTimeOffset.Parse("2026-12-01T12:00:02Z");
+            var traces = new[] { """{"time":"2026-12-01T12:00:01Z","msg":">_readAt: n=3, err=<nil>"}""", """{"time":"2026-12-01T12:00:01Z","msg":">_writeAt: n=5, err=<nil>"}""" };
+            Check(TrayTransferStatus.ParseCacheActivity(traces, now.AddMinutes(-1), now) == (true, true), "Positive completed cache read and write traces are recognized");
+            Check(TrayTransferStatus.ParseCacheActivity(traces, now.AddMinutes(-1), now.AddSeconds(5)) == (false, false), "Stale cache traces do not indicate activity");
+            using var queue = JsonDocument.Parse("""{"queue":[{"id":1,"name":"file","uploading":false,"expiry":900}]}""");
+            List<TrayTransfer> items = [];
+            TrayTransferStatus.MergeQueue(items, queue.RootElement);
+            Check(items.Count == 1 && items[0].Phase == TransferPhase.Waiting && items[0].QueueId == 1, "Actual queued upload is distinct from active transfer");
+            Check(TrayTransferStatus.IsWaiting(queue.RootElement, 1, "file", true) && !TrayTransferStatus.IsWaiting(queue.RootElement, 2, "file"), "Queue controls verify the upload ID and name");
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
     private static void CheckModels()
     {
         var one = new RemoteInfo("My OneDrive", "onedrive");
@@ -73,11 +207,16 @@ internal static class Program
         Check(MappingValidation.Validate(commandLike, []).Count > 0, "Flag-like remote name rejected");
         var args = MountArguments.Build(mapping, Path.GetFullPath("rclone.conf"), Path.GetFullPath("log.txt"));
         Check(args[1] == "Vault:Dokumente/a & b", "Cloud path is kept as one argv element");
-        Check(!args.Any(x => x.StartsWith("--rc", StringComparison.Ordinal)), "Mount never enables remote control HTTP");
+        Check(!args.Any(x => x.StartsWith("--rc", StringComparison.Ordinal)), "Default argument builder does not enable RC without an owned endpoint");
         Check(!args.Contains("--cache-dir") && args[args.IndexOf("--vfs-cache-mode") + 1] == "off", "Disabled cache does not silently opt in");
         mapping.CacheMode = VfsCacheMode.Writes; mapping.CacheDirectory = Path.Combine(Path.GetTempPath(), "rcloneWinLE-cache-tests");
         var cached = MountArguments.Build(mapping, Path.GetFullPath("rclone.conf"), Path.GetFullPath("log.txt"));
         Check(cached[cached.IndexOf("--cache-dir") + 1].EndsWith(mapping.Id.ToString("N")), "Per-mapping VFS cache identity is stable and isolated");
+        Check(!args.Contains("--buffer-size") && !cached.Contains("--buffer-size"), "Non-full cache retains native buffering defaults");
+        var fullMapping = mapping.Copy(); fullMapping.CacheMode = VfsCacheMode.Full;
+        var full = MountArguments.Build(fullMapping, "config", "log");
+        Check(full.Contains("--buffer-size") && full[full.IndexOf("--buffer-size") + 1] == "0", "Full cache avoids asynchronous memory read buffering");
+        Check(full[full.IndexOf("--vfs-cache-mode") + 1] == "full" && full[full.IndexOf("--cache-dir") + 1] == cached[cached.IndexOf("--cache-dir") + 1] && full[full.IndexOf("--vfs-write-back") + 1] == "5s", "Read-buffer mitigation preserves full disk cache, identity and writeback");
         mapping.ReadOnly = true;
         Check(MountArguments.Build(mapping, "config", "log").Contains("--read-only"), "Read-only option reaches the engine");
         Check(MountArguments.VolumeName(mapping) == "Private Dateien", "Fixed drive displays user-selected name in Explorer");

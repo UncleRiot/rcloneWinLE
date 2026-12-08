@@ -9,7 +9,7 @@ public sealed class AppPaths
     // ANCHOR PORTABLE_PATHS: only cache and backup targets are user-configurable.
     public AppPaths(string? root = null) => Root = Path.GetFullPath(root ?? AppContext.BaseDirectory);
     public string Root { get; }
-    public string SettingsDirectory => Path.Combine(Root, "settings");
+    public string SettingsDirectory => Path.Combine(Root, "Settings");
     public string SettingsFile => Path.Combine(SettingsDirectory, "settings.json");
     public string ConfigDirectory => Path.Combine(Root, "config");
     public string ConfigFile => Path.Combine(ConfigDirectory, "rclone.conf");
@@ -53,7 +53,13 @@ public sealed class AppPaths
     {
         string cache = ResolveCacheDirectory(settings.DefaultCacheDirectory);
         string backup = ResolveBackupDirectory(settings.BackupDirectory);
+        BindCacheRoot(settings);
         _cacheDirectory = cache; _backupDirectory = backup;
+    }
+    public void BindCacheRoot(AppSettings settings)
+    {
+        string cache = ResolveCacheDirectory(settings.DefaultCacheDirectory);
+        foreach (var mapping in settings.Mappings) mapping.CentralCacheDirectory = cache;
     }
     // ANCHOR RCLONE_DEFAULT_LOCATIONS: override the engine's OS-default config and cache.
     public IReadOnlyDictionary<string, string> RcloneLocations() => new Dictionary<string, string>

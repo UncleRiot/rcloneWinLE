@@ -16,7 +16,16 @@ public sealed class DriveMapping
     public string RemoteName { get; set; } = "";
     public string RemotePath { get; set; } = "";
     public VfsCacheMode CacheMode { get; set; } = VfsCacheMode.Off;
-    public string CacheDirectory { get; set; } = "";
+    // ANCHOR CENTRAL_CACHE_ROOT: the old JSON field is only a recovery/migration marker.
+    // Normal mappings inherit the central path at runtime; it is not saved twice.
+    [JsonPropertyName("CacheDirectory"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string? LegacyCacheDirectory { get; set; }
+    [JsonIgnore] public string CentralCacheDirectory { get; set; } = "";
+    [JsonIgnore] public string CacheDirectory
+    {
+        get => string.IsNullOrWhiteSpace(LegacyCacheDirectory) ? CentralCacheDirectory : LegacyCacheDirectory;
+        set => LegacyCacheDirectory = value;
+    }
     public int CacheMaxSizeGiB { get; set; } = 10;
     public int CacheMaxAgeHours { get; set; } = 24;
     public bool AutoConnect { get; set; }

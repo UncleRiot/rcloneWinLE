@@ -49,7 +49,7 @@ dotnet run --project Tests/rcloneWinLE.Checks --configuration Release --no-build
 ### Risks covered
 
 - Backend/Crypt chains, cycles, invalid/duplicate drive letters, relative paths, invalid JSON values.
-- Mount arguments without shell/RC, isolated cache identities and read-only mode.
+- Mount arguments without shell, opt-in authenticated loopback RC for owned mounts, isolated cache identities and read-only mode.
 - Settings roundtrip, atomic replacement with backup, handling an unknown future schema without modifying it.
 - Removal of inherited Rclone environment variables and termination/reaping of CLI children on timeout.
 - Version detection, checksum and capability rejection, intact active engine after failure, busy checks before and after staging, version manifest and rollback. These engine-switch checks use a **fake runner** and synthetic PE files that are not executed.

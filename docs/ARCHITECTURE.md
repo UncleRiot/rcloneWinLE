@@ -13,7 +13,7 @@ The application runs in the signed-in user's context. Elevation would affect dri
 ## Single sources of truth
 
 - Application version: `Directory.Build.props`.
-- Fixed application paths: `AppPaths`; configurable storage paths: `AppSettings.DefaultCacheDirectory`/`BackupDirectory` and `DriveMapping.CacheDirectory`.
+- Fixed application paths: `AppPaths`; configurable storage paths: `AppSettings.DefaultCacheDirectory`/`BackupDirectory`; mappings inherit the cache root at runtime. Legacy mapping paths are retained only for recovery.
 - Language catalogs: `Core/Languages/*.json`, copied to `languages/` during the build and embedded.
 - Setup wizard: `SetupWizardWindow` works with a private copy and a separate settings draft. `MainWindow.Wizard` uses the existing import commit and `EngineManager` to apply and roll back the engine selection. Reviewing alone does not change persisted settings. Explicit external OAuth/cloud actions are excluded from this guarantee.
 - Mapping identity and cache path: `DriveMapping`.
@@ -58,7 +58,7 @@ Imports operate on an application-owned staging copy. Replacement occurs only af
 
 - Not a Files-on-Demand/offline synchronization client or a general Rclone commander.
 - No automatic upload of the entire local OneDrive collection.
-- No automatic confirmation that the upload queue is empty without RC.
+- RC observes the queue and cache paths but does not certify cloud consistency. Active VFS transfers cannot be individually stopped. Queue expiry and bandwidth limits do not discard cached writes.
 - No implicit encryption of existing plaintext files when changing a mapping.
 - A successful command/version probe is not a complete compatibility certification.
 - Online performance, resource usage, Windows signals, UI scaling and OAuth require real Windows tests.

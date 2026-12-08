@@ -2,6 +2,63 @@
 
 ## Unreleased
 
+## 0.7.5.20
+
+- Show the assembly version in the main and status window titles.
+- Separate downloads without byte progress from active transfers regardless of configured cache mode; preserve their visible elapsed time and native error reporting.
+- Export numeric native fingerprint checks, invalidations, dirty conflicts and metadata errors, plus configured cache mode (schema 5). No cache mutation or mount parameter changes.
+
+## 0.7.5.19
+
+- Disable the additional asynchronous memory read buffer for full VFS cache mounts to avoid the buffered downloader shutdown path. Disk cache and writeback remain enabled. This is a targeted mitigation; the original Windows/OneDrive stall is not yet verified resolved.
+
+## 0.7.5.18
+
+- Keep the tray status window open on focus loss; add an optional always-on-top pushpin in its title bar.
+
+## 0.7.5.17
+
+- Separate inactive full-cache VFS reads from active transfers and stall warnings after 60 seconds without observed progress. Resume normal presentation when bytes increase.
+- Retain inactive reads in the status list and numeric diagnostics (schema 4); inactivity cannot establish whether a read request is blocked.
+- Preserve upload monitoring and native error diagnostics.
+
+## 0.7.5.16
+
+- Increase the local RC request timeout from two to ten seconds; report RC timeout, transport and response failures separately from native transfer errors.
+- Limit completed-transfer history refreshes to once per minute per mount.
+- Export numeric VFS downloader cancellation, open/waiter failures, error-counter and recovery observations, including INFO messages; preserve cache activity tracing.
+- Root cause of the recurring native download cancellation remains unverified.
+
+## 0.7.5.15
+
+- Classify recent native rclone logs, including up to two rotated logs, locally; export only fixed numeric categories, coverage and HTTP status codes.
+- Include new RC error deltas, last RC error categories, waiting uploads and cache read/write activity in diagnostic schema 2.
+- Distinguish observed byte inactivity from confirmed transfer/cache errors; retain existing stop/reconnect controls.
+- No automatic cache deletion or forced process termination.
+
+## 0.7.5.14
+
+- Detect active transfers with no observed byte progress for 60 seconds.
+- Export a bounded numeric-only diagnostic history from Settings > Debug.
+- Reduce repeated completed-transfer RC queries after errors and recognize disambiguated local remotes.
+- Bound network I/O idle time to two minutes for newly started mounts.
+- Add confirmed whole-drive stop and reconnect/retry actions; retain cached data and existing waiting-upload controls.
+- Individual active VFS cancellation and permanent discard of pending uploads remain unsupported by the engine RC API.
+
+## 0.7.5.10
+
+- Improve tray animation with a larger green arc and 60 cached frames.
+- Move Diagnostics and Debug to the end of settings.
+
+## 0.7.4.10
+
+- Replace tray status submenu with a live, themed activity window.
+- Improve tray animation with a green indicator and 32 cached frames.
+
+## 0.7.4.9
+
+- Add animated tray transfer indicator, compact status menu and session-only debug preview.
+
 - Restore the circular Molotov author portrait in About as a bundled image, with the application icon behind it as a fallback.
 
 ## 0.7.4.8
