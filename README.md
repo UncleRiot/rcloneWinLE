@@ -18,6 +18,23 @@
 - ♻️ **Bring your setup** – import an existing `rclone.conf`
 - 🎨 **Themes** – light, dark and 16 themes, in English or German
 
+## rcloneWinLE vs. Rclone UI
+
+| | rcloneWinLE | Rclone UI 4.0.1 |
+|---|:---:|:---:|
+| Focus | OneDrive as Windows drives | all providers, many tools |
+| Native Windows UI (WPF) | ✅ | ❌ (WebView2) |
+| No usage data sent | ✅ | ❌ (anonymous, on by default, can be turned off) |
+| Holds back Windows shutdown while uploading | ✅ | ❌ |
+| Rclone Crypt | ✅ | ✅ |
+| Tray icon | ✅ | ✅ |
+| Portable | ✅ | ✅ |
+| Windows, macOS, Linux | Windows only | ✅ |
+| Providers besides OneDrive | ❌ | ✅ |
+| File manager, sync, schedules | ❌ | ✅ |
+| Resume or discard leftover uploads | ❌ | ✅ |
+| Crash log | ❌ | ✅ |
+
 ## Get started
 
 You need Windows (x64), the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) and [WinFsp](https://winfsp.dev/rel/). The app can download Rclone for you.
