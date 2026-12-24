@@ -2,7 +2,7 @@
 
 A lightweight, portable native Windows application built with .NET 10 and WPF for mounting OneDrive as local drives. Selected workflows from **Rclone UI 3.7.7** have been adapted to C#. Rclone remains the independently replaceable engine, while WinFsp provides the Windows drive integration.
 
-**Author:** Daniel Capilla (UncleRiot) · [GitHub](https://github.com/UncleRiot/rcloneWinLE) · [Support / issues](https://github.com/UncleRiot/rcloneWinLE/issues) · [Ko-fi](https://ko-fi.com/uncleriot)
+[GitHub](https://github.com/UncleRiot/rcloneWinLE) · [Support / issues](https://github.com/UncleRiot/rcloneWinLE/issues) · [Ko-fi](https://ko-fi.com/uncleriot)
 
 
 <img width="671" height="396" alt="grafik" src="https://github.com/user-attachments/assets/5b1ffa30-ef24-47f6-8f0a-e70ac9f74c5b" />
