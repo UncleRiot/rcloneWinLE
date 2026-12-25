@@ -4,7 +4,9 @@
 
 [Download](https://github.com/UncleRiot/rcloneWinLE/releases) · [Support](https://github.com/UncleRiot/rcloneWinLE/issues) · [Ko-fi](https://ko-fi.com/uncleriot)
 
-<img width="671" height="396" alt="Drives" src="https://github.com/user-attachments/assets/5b1ffa30-ef24-47f6-8f0a-e70ac9f74c5b" />
+<img width="671" height="396" alt="grafik" src="https://github.com/user-attachments/assets/c0fd5924-d0b1-4909-b9f6-0417dae2b85f" />
+
+
 
 ## Features
 
