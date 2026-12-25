@@ -46,7 +46,7 @@ public static partial class MappingValidation
         {
             if (!string.IsNullOrEmpty(mapping.CacheDirectory) && !Path.IsPathFullyQualified(mapping.CacheDirectory))
                 errors.Add(L.Text("TheFileCacheRequiresAnAbsoluteLocalFolder"));
-            if (mapping.CacheMaxSizeGiB < 1 || mapping.CacheMaxSizeGiB > 1_048_576) errors.Add(L.Text("CacheSize1To1048576Gib"));
+            if (mapping.CacheMaxSizeGiB is < -1 or 0 or > 1_048_576) errors.Add(L.Text("CacheSize1To1048576Gib"));
             if (mapping.CacheMaxAgeHours < 1 || mapping.CacheMaxAgeHours > 87600) errors.Add(L.Text("CacheAge1To87600Hours"));
             // Cached data must never live on one of the mounts managed by this app.
             foreach (DriveMapping item in mappings.Append(mapping))

@@ -50,6 +50,7 @@ public partial class MainWindow : Window
             _settings = _store.Load();
             _paths.SetStorageDirectories(_settings);
             L.Select(_settings.Language);
+            if (AppPaths.ForeignData) _paths.BackupBeforeForeignAccess();
             await MigrateLegacyCacheAtStartupAsync(ct);
             ThemePresentation.Apply(_settings.Theme);
             RefreshVisualThemeControls();
@@ -63,6 +64,7 @@ public partial class MainWindow : Window
             _mounts = new MountService(_runner, GetEngine, _paths.ConfigFile, _secrets.EnvironmentForConfig, _paths.LogDirectory,
                 () => _engine.IsChangingEngine);
             _mounts.StatusChanged += MountStatusChanged;
+            System.Windows.Application.Current.SessionEnding += Windows_SessionEnding;
             LoadSettingsControls();
             _initialized = true;
             RebuildRows();
@@ -102,12 +104,18 @@ public partial class MainWindow : Window
             }
             List<string> startupErrors = [];
             if (_engine.HasEngine)
+                {
+                NotifyMounting(_settings.Mappings.Where(x => x.AutoConnect));
                 foreach (DriveMapping mapping in _settings.Mappings.Where(x => x.AutoConnect))
                     try { ValidateMapping(mapping); await _mounts.ConnectAsync(mapping, ct); }
-                    catch (Exception ex) when (ex is not OperationCanceledException) { startupErrors.Add($"{mapping.MountPoint}: {ex.Message}"); }
+                    catch (Exception ex) when (ex is not OperationCanceledException) { _failedMounts.Add(mapping.Id); startupErrors.Add($"{mapping.MountPoint}: {ex.Message}"); }
+                    }
             if (!_engine.HasEngine) { ShowComponents(); _vm.Status = L.Text("DownloadOrImportAnRcloneEngine"); }
             else _vm.Status = startupErrors.Count == 0 ? L.Text("ReadySelectOrAddADrive") : string.Join(" | ", startupErrors);
+            if (!firstRun && !restored) CountStartForBackupReminder();
+            if (!firstRun && !restored && !_autostart) OfferAutostartCorrection();
         }, L.Text("StartingRclonewinle"));
+        NotifyBackupReminderIfVisible();
         if (_initialized && !_exiting && _settings.AutoCheckForUpdates)
             await CheckAppUpdateAsync(automatic: true, notify: true);
         if (!_initialized)
@@ -116,6 +124,22 @@ public partial class MainWindow : Window
             _exiting = true;
             System.Windows.Application.Current.Shutdown(1);
         }
+    }
+
+    // ANCHOR AUTOSTART_TARGET: after the app was copied elsewhere, offer to move the entry along.
+    private void OfferAutostartCorrection()
+    {
+        if (_store is null || !_settings.StartWithWindows || WindowsIntegration.IsDevelopmentCopy ||
+            Environment.ProcessPath is not { } executable) return;
+        string? current = WindowsIntegration.ReadAutostart();
+        if (string.Equals(current, AutostartEntry.Command(executable), StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(_settings.AutostartDeclinedPath, executable, StringComparison.OrdinalIgnoreCase)) return;
+        string message = L.Text("AutostartCorrect", current ?? L.Text("AutostartMissing"), executable);
+        MessageBoxResult answer = IsVisible
+            ? AppDialogs.Show(this, message, L.Text("Rclonewinle"), MessageBoxButton.YesNo, MessageBoxImage.Question)
+            : AppDialogs.Show(message, L.Text("Rclonewinle"), MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer == MessageBoxResult.Yes) WindowsIntegration.SetAutostart(true);
+        else { _settings.AutostartDeclinedPath = executable; _store.Save(_settings); }
     }
 
     // ANCHOR MAIN_NAVIGATION: repair navigation uses named sections, not tab positions.
@@ -140,7 +164,12 @@ public partial class MainWindow : Window
             if (IsVisible) AppDialogs.Show(this, ex.Message, L.Text("Rclonewinle"), MessageBoxButton.OK, MessageBoxImage.Error);
             else AppDialogs.Show(ex.Message, L.Text("Rclonewinle"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
-        finally { _operation = null; _vm.IsBusy = false; }
+        finally
+        {
+            // A cancelled dialog must not leave its progress text behind.
+            if (_vm.Status == status) _vm.Status = L.Text("ReadySelectOrAddADrive");
+            _operation = null; _vm.IsBusy = false;
+        }
     }
 
     private IProgress<EngineProgress> EngineProgress() => new Progress<EngineProgress>(p => _vm.Status = p.Message);
@@ -150,15 +179,48 @@ public partial class MainWindow : Window
         if (_remotes is null) return;
         _remoteList = await _remotes.GetRemotesAsync(ct);
         string? prior = (RemotesGrid.SelectedItem as RemoteInfo)?.Name;
-        _vm.Remotes.Clear();
-        foreach (RemoteInfo remote in _remoteList.Where(x => MappingValidation.IsOneDrive(x, _remoteList))) _vm.Remotes.Add(remote);
-        RemotesGrid.SelectedItem = _vm.Remotes.FirstOrDefault(x => x.Name == prior) ?? _vm.Remotes.FirstOrDefault();
+        ShowAccounts(prior);
         RebuildRows(); UpdateConfigProtection();
     }
 
-    private void UpdateConfigProtection() => _vm.ConfigProtection = _secrets?.IsEncrypted() == true
-        ? L.Text("ConfigurationEncryptedByRcloneTheKeyIsBound")
-        : L.Text("ConfigurationProtectedByWindowsUserPermissionsFileEncryption");
+    private readonly HashSet<string> _expiredAccounts = new(StringComparer.Ordinal);
+
+    private void ShowAccounts(string? selected)
+    {
+        _vm.Remotes.Clear();
+        foreach (RemoteInfo remote in _remoteList.Where(x => MappingValidation.IsOneDrive(x, _remoteList)))
+            _vm.Remotes.Add(remote with { SignInExpired = _expiredAccounts.Contains(remote.Name) });
+        RemotesGrid.SelectedItem = _vm.Remotes.FirstOrDefault(x => x.Name == selected) ?? _vm.Remotes.FirstOrDefault();
+    }
+
+    // The sign-in belongs to the OneDrive profile, also when the drive goes through a crypt profile.
+    private void TrackSignIn(MountStatus status)
+    {
+        if (!status.SignInExpired && status.State != MountState.Connected) return;
+        string? name = _settings.Mappings.FirstOrDefault(x => x.Id == status.MappingId)?.RemoteName;
+        RemoteInfo? remote = _remoteList.FirstOrDefault(x => x.Name == name);
+        if (remote?.IsCrypt == true) name = remote.Target?.Split(':')[0];
+        if (name is null) return;
+        if (status.SignInExpired ? _expiredAccounts.Add(name) : _expiredAccounts.Remove(name))
+            ShowAccounts((RemotesGrid.SelectedItem as RemoteInfo)?.Name);
+    }
+
+
+    private void UpdateConfigProtection()
+    {
+        bool encrypted = _secrets?.IsEncrypted() == true;
+        _vm.ConfigUnprotected = _secrets is not null && !encrypted;
+        _vm.ConfigProtection = L.Text(encrypted ? "AccountsEncrypted" : "AccountsNotEncrypted");
+    }
+
+    // ANCHOR COMPONENT_ACTIONS: a button is only offered when there is something to do.
+    private void RefreshComponentButtons()
+    {
+        static System.Windows.Visibility Show(bool show) => show ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+        EngineUpdateButton.Visibility = Show(_engine?.HasEngine == true && _lastUpdate?.UpdateAvailable == true);
+        EngineDownloadButton.Visibility = Show(_engine?.HasEngine != true);
+        WinFspDownloadButton.Visibility = Show(WindowsIntegration.FindWinFspVersion() is null);
+    }
 
     private async Task RefreshAboutAsync(CancellationToken ct)
     {
@@ -169,6 +231,7 @@ public partial class MainWindow : Window
             _vm.EngineVersion = "v" + info.Version; _vm.EnginePath = info.Path; _vm.EngineHash = info.Sha256;
         }
         UpdateConfigProtection();
+        RefreshComponentButtons();
     }
 
     private void RebuildRows()
@@ -183,7 +246,7 @@ public partial class MainWindow : Window
         }
         MappingGrid.SelectedItem = _vm.Mappings.FirstOrDefault(x => x.Mapping.Id == selected) ?? _vm.Mappings.FirstOrDefault();
         _vm.RefreshDriveSummary();
-        RefreshCacheOverrides();
+        RefreshCacheRecovery();
         UpdateTrayText();
     }
 
@@ -193,7 +256,9 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(() =>
         {
             _vm.Mappings.FirstOrDefault(x => x.Mapping.Id == status.MappingId)?.Update(status);
+            TrackSignIn(status);
             _vm.RefreshDriveSummary();
+            if (status.State == MountState.Connected) _failedMounts.Remove(status.MappingId);
             UpdateTrayText();
         });
     }
@@ -236,9 +301,9 @@ public partial class MainWindow : Window
         await RefreshRemotesAsync(ct);
         if (!_remoteList.Any(x => MappingValidation.IsOneDrive(x, _remoteList)))
         { Tabs.SelectedItem = AccountsTab; _vm.Status = L.Text("SignInToOnedriveOrImportAnExisting"); return; }
-        string letter = Enumerable.Range('D', 23).Select(x => ((char)x).ToString()).FirstOrDefault(x =>
-            !_settings.Mappings.Any(m => m.DriveLetter == x) && !DriveInfo.GetDrives().Any(d => d.Name.StartsWith(x + ":", StringComparison.OrdinalIgnoreCase))) ?? "O";
+        string letter = DriveLetters.FirstFree(_settings.Mappings);
         DriveMapping mapping = new() { CentralCacheDirectory = _paths.ResolveCacheDirectory(_settings.DefaultCacheDirectory), DriveLetter = letter, RemoteName = _remoteList.First(x => MappingValidation.IsOneDrive(x, _remoteList)).Name };
+        _settings.ApplyCachePolicy(mapping);
         MappingEditorWindow dialog = new(mapping, _settings.Mappings, _remoteList, _remotes) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Result is { } result) { SaveMappings([.. _settings.Mappings, result]); _vm.Status = L.Text("DriveSaved"); }
     }, L.Text("AddingDrive"));
@@ -313,13 +378,17 @@ public partial class MainWindow : Window
         if (MappingRow.RequiresDisconnect(state))
             await RunAsync(async ct =>
             {
-                if (!ConfirmDisconnect(row.Mapping.ReadOnly ? null : _mounts.GetDisconnectWarning(row.Mapping.Id))) return;
+                string warning = row.Mapping.ReadOnly ? L.Text("CloseOpenFilesAndFinishTransfersBeforeDisconnecting") : _mounts.GetDisconnectWarning(row.Mapping.Id);
+                if (!ConfirmDisconnect(await WithPendingUploadsAsync(warning, row.Mapping.Id))) return;
                 await _mounts.DisconnectAsync(row.Mapping.Id, ct); _vm.Status = L.Text("DriveDisconnected");
             }, L.Text("DisconnectingDrive"));
         else
             await RunAsync(async ct =>
             {
-                ValidateMapping(row.Mapping); await _mounts.ConnectAsync(row.Mapping, ct); _vm.Status = L.Text("ConnectionStatusRefreshed");
+                NotifyMounting([row.Mapping]);
+                try { ValidateMapping(row.Mapping); await _mounts.ConnectAsync(row.Mapping, ct); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _failedMounts.Add(row.Mapping.Id); RefreshTransferTray(); throw; }
+                _vm.Status = L.Text("ConnectionStatusRefreshed");
             }, L.Text("ConnectingDrive"));
     }
 
@@ -328,10 +397,11 @@ public partial class MainWindow : Window
     {
         if (_mounts is null) return;
         List<string> errors = [];
+        NotifyMounting(_settings.Mappings);
         foreach (DriveMapping mapping in _settings.Mappings)
         {
             try { ValidateMapping(mapping); await _mounts.ConnectAsync(mapping, ct); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { errors.Add(mapping.MountPoint + " " + ex.Message); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _failedMounts.Add(mapping.Id); errors.Add(mapping.MountPoint + " " + ex.Message); }
         }
         if (errors.Count > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, errors));
         _vm.Status = L.Text("AllConfiguredDrivesConnected");
@@ -340,7 +410,7 @@ public partial class MainWindow : Window
     private async void DisconnectAll_Click(object sender, RoutedEventArgs e) => await RunAsync(DisconnectAllAsync, L.Text("DisconnectingDrives"));
     private async Task DisconnectAllAsync(CancellationToken ct)
     {
-        if (_mounts is null || !ConfirmDisconnect()) return;
+        if (_mounts is null || !ConfirmDisconnect(await WithPendingUploadsAsync(L.Text("CloseOpenFilesAndFinishTransfersBeforeDisconnecting")))) return;
         await _mounts.DisconnectAllAsync(ct); _vm.Status = L.Text("AllDrivesDisconnected");
     }
 
@@ -401,6 +471,7 @@ public partial class MainWindow : Window
             RemoteSetupWindow dialog = new(_remotes, selected.Name) { Owner = this };
             if (dialog.ShowDialog() == true)
             {
+                _expiredAccounts.Remove(selected.Name);
                 await RefreshRemotesAsync(ct);
                 _vm.Status = L.Text("OnedriveProfileReauthorized", selected.Name);
             }
@@ -415,8 +486,7 @@ public partial class MainWindow : Window
             if (_remotes is null || _secrets is null) return;
             if (!selected.IsCrypt)
                 throw new InvalidOperationException(L.Text("SelectAnExistingCryptProfile"));
-            if (!RequireDisconnected()) return;
-            CryptOptionsWindow dialog = new(_remotes, _secrets, selected.Name) { Owner = this };
+            CryptOptionsWindow dialog = new(_remotes, _secrets, selected.Name, RequireDisconnected) { Owner = this };
             if (dialog.ShowDialog() == true)
             {
                 await RefreshRemotesAsync(ct);
@@ -474,6 +544,7 @@ public partial class MainWindow : Window
 
     private async Task EngineChangedAsync(CancellationToken ct)
     {
+        _lastUpdate = null; RefreshUpdateText();
         await RefreshAboutAsync(ct); await RefreshRemotesAsync(ct);
         if (_secrets is not null) await _secrets.EncryptAsync(_runner, GetEngine(), ct);
         UpdateConfigProtection(); _vm.Status = L.Text("EngineActivatedDrivesCanBeReconnected");
@@ -501,44 +572,10 @@ public partial class MainWindow : Window
 
     private async void RefreshAbout_Click(object sender, RoutedEventArgs e) => await RunAsync(async ct => { await RefreshAboutAsync(ct); _vm.Status = L.Text("VersionInformationRefreshed"); }, L.Text("ReadingVersionInformation"));
 
-    // ANCHOR STARTUP_SETTINGS: user clicks commit only startup flags; pending storage edits remain independent.
-    private async void StartupBehavior_Click(object sender, RoutedEventArgs e)
-    {
-        if (_loadingSettingsControls || !_initialized || _store is null || _vm.IsBusy) return;
-        try
-        {
-            await RunAsync(_ =>
-            {
-                var next = SettingsStore.Deserialize(SettingsStore.Serialize(_settings));
-                next.StartWithWindows = AutostartBox.IsChecked == true;
-                next.StartMinimized = MinimizedBox.IsChecked == true;
-                next.CloseToTray = CloseToTrayBox.IsChecked == true;
-                PersistSettings(next);
-                _vm.Status = L.Text("SettingsSaved");
-                return Task.CompletedTask;
-            }, L.Text("SavingSettings"));
-        }
-        finally { LoadStartupControls(); }
-    }
-
-    private async void SaveSettings_Click(object sender, RoutedEventArgs e) => await RunAsync(async ct =>
-    {
-        if (_store is null) return;
-        var next = SettingsStore.Deserialize(SettingsStore.Serialize(_settings));
-        next.DefaultCacheDirectory = AppPaths.NormalizeSelection(DefaultCachePathBox.Text, _paths.DefaultCacheDirectory);
-        next.BackupDirectory = AppPaths.NormalizeSelection(BackupPathBox.Text, _paths.DefaultBackupDirectory);
-        await PrepareCacheSettingsAsync(next, _settings, ct);
-        _paths.ValidateStorage(next);
-        PersistSettings(next);
-        LoadSettingsControls();
-        RebuildRows();
-        _vm.Status = L.Text("SettingsSaved");
-    }, L.Text("SavingSettings"));
-
     // ANCHOR SETTINGS_COMMIT: publish the saved model only after disk and autostart succeed.
     private void PersistSettings(AppSettings next)
     {
-        var store = _store ?? throw new InvalidOperationException(L.Text("ArchiveInvalid"));
+        var store = _store ?? throw new InvalidOperationException(L.Text("SettingsStoreUnavailable"));
         var previous = _settings;
         bool autostartAttempted = false;
         _paths.SetStorageDirectories(next);
@@ -573,9 +610,13 @@ public partial class MainWindow : Window
         if (folder is not null) box.Text = folder;
     }
 
-    private void RefreshUpdateText() => _vm.UpdateStatus = _lastUpdate is { } info
+    private void RefreshUpdateText()
+    {
+        RefreshComponentButtons();
+        _vm.UpdateStatus = _lastUpdate is { } info
         ? L.Text(info.UpdateAvailable ? "AvailableRcloneVDisconnectDrivesBeforeInstalling" : "RcloneVNoNewerStableUpdateFound", info.LatestVersion)
         : L.Text("UpdatesAreCheckedOnlyOnRequest");
+    }
 
     // ANCHOR LANGUAGE_LIVE: preserve mount/engine instances; only refresh presentation.
     private void ApplyLanguage()
@@ -606,7 +647,7 @@ public partial class MainWindow : Window
     {
         _tray = new Forms.NotifyIcon { Text = L.Text("Rclonewinle"), Visible = true };
         using var stream = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Resources/App.ico"))?.Stream;
-        _trayBaseIcon = stream is null ? (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone() : new System.Drawing.Icon(stream);
+        _trayBaseIcon = stream is null ? (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone() : BuildTrayBaseIcon(stream, System.Windows.Forms.SystemInformation.SmallIconSize.Width);
         _tray.Icon = _trayBaseIcon;
         Forms.ContextMenuStrip menu = new();
         // ANCHOR TRAY_LABELS: keep localization keys on the actual menu items.
@@ -627,7 +668,7 @@ public partial class MainWindow : Window
         StartTransferTray();
     }
 
-    private void ShowFromTray() { Show(); WindowState = WindowState.Normal; Activate(); NotifyAppUpdateIfVisible(); }
+    private void ShowFromTray() { Show(); WindowState = WindowState.Normal; Activate(); NotifyAppUpdateIfVisible(); NotifyBackupReminderIfVisible(); }
 
     private async void Window_Closing(object? sender, CancelEventArgs e)
     {
@@ -640,7 +681,7 @@ public partial class MainWindow : Window
     private async Task ExitAsync()
     {
         if (_vm.IsBusy) { _vm.Status = L.Text("FinishOrCancelTheCurrentOperationBeforeClosing"); return; }
-        if (_mounts?.HasRunningMounts == true && !ConfirmDisconnect()) return;
+        if (_mounts?.HasRunningMounts == true && !ConfirmDisconnect(await WithPendingUploadsAsync(L.Text("CloseOpenFilesAndFinishTransfersBeforeDisconnecting")))) return;
         await RunAsync(async ct =>
         {
             if (_mounts is not null)
@@ -658,8 +699,6 @@ public partial class MainWindow : Window
     private void WinFsp_Click(object sender, RoutedEventArgs e) => OpenLink(WindowsIntegration.WinFspReleasePage);
     private void RcloneDocs_Click(object sender, RoutedEventArgs e) => OpenLink("https://rclone.org/commands/rclone_mount/");
     private void OpenLink(string uri) { try { WindowsIntegration.OpenUrl(uri); } catch (Exception ex) { _vm.Status = ex.Message; } }
-    private void Logs_Click(object sender, RoutedEventArgs e) => OpenFolder(_paths.LogDirectory);
-    private void DataFolder_Click(object sender, RoutedEventArgs e) => OpenFolder(_paths.Root);
     private void Licenses_Click(object sender, RoutedEventArgs e) => OpenFolder(Path.Combine(AppContext.BaseDirectory, "licenses"));
     private void OpenFolder(string path) { try { WindowsIntegration.OpenDirectory(path); } catch (Exception ex) { _vm.Status = ex.Message; } }
 }

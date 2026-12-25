@@ -20,6 +20,10 @@ internal static class Program
             return 0;
         }
         // ANCHOR LOCALIZATION_STARTUP: choose the saved language before constructing any WPF view.
+        var data = DataRootArgument.Resolve(args, AppContext.BaseDirectory);
+        AppPaths.DataOverride = data.Root;
+        AppPaths.ForeignData = data.Foreign;
+        if (data.InvalidPath is null) AppPaths.PointerDirectory = DataRootArgument.Anchor(args, AppContext.BaseDirectory);
         AppSettings startupSettings;
         try { startupSettings = new SettingsStore(new AppPaths().StartupSettingsFile).Load(); }
         catch (Exception) { startupSettings = new AppSettings { Language = L.NormalizeSelection(null) }; } // Main window reports the original error.
@@ -27,7 +31,7 @@ internal static class Program
         using Mutex mutex = new(true, @"Local\rcloneWinLE", out bool created);
         try
         {
-            App app = new() { StartupTheme = startupSettings.Theme, DuplicateInstance = !created };
+            App app = new() { StartupTheme = startupSettings.Theme, DuplicateInstance = !created, InvalidDataFolder = data.InvalidPath };
             app.InitializeComponent();
             return app.Run();
         }

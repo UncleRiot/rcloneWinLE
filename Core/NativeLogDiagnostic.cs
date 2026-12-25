@@ -42,6 +42,12 @@ public sealed record NativeLogDiagnostic(int Records, int Errors, int Warnings, 
     public bool ReadIncomplete { get; init; }
     public int? OldestRecordAgeSeconds { get; init; }
     public int? NewestRecordAgeSeconds { get; init; }
+    // ANCHOR ACCOUNT_SIGN_IN_STATE: only texts that mean the stored sign-in itself is dead.
+    // Deliberately narrower than ErrorKinds.Authorization, where 403 can be a plain permission issue.
+    public static bool IsSignInExpired(string? errorText) => errorText is not null && new[]
+        { "invalid_grant", "empty token found", "no refresh token", "config reconnect", "InvalidAuthenticationToken" }
+        .Any(x => errorText.Contains(x, StringComparison.OrdinalIgnoreCase));
+
     internal static ErrorKinds ClassifyMessage(string msg)
     {
         if (string.IsNullOrEmpty(msg)) return ErrorKinds.None;

@@ -11,11 +11,21 @@ public partial class MainWindow
     private void LoadSettingsControls()
     {
         LoadStartupControls();
-        DefaultCachePathBox.Text = _paths.ResolveCacheDirectory(_settings.DefaultCacheDirectory);
-        RefreshCacheOverrides();
-        BackupPathBox.Text = _paths.ResolveBackupDirectory(_settings.BackupDirectory);
+        LoadStorageControls();
+        LoadDataFolderControls();
         RefreshPreferenceChoices();
+        AppAutoUpdateBox.IsChecked = _settings.AutoCheckForUpdates;
+        BackupReminderBox.Text = _settings.BackupReminderStarts.ToString(System.Globalization.CultureInfo.CurrentCulture);
         RefreshAppUpdatePresentation();
+        UpdateApplyBar();
+    }
+
+    private void LoadStorageControls()
+    {
+        DefaultCachePathBox.Text = _paths.ResolveCacheDirectory(_settings.DefaultCacheDirectory);
+        RefreshCacheRecovery();
+        BackupPathBox.Text = _paths.ResolveBackupDirectory(_settings.BackupDirectory);
+        RefreshBackupInfo();
     }
 
     private void LoadStartupControls()
@@ -23,6 +33,7 @@ public partial class MainWindow
         AutostartBox.IsChecked = _settings.StartWithWindows;
         MinimizedBox.IsChecked = _settings.StartMinimized;
         CloseToTrayBox.IsChecked = _settings.CloseToTray;
+        MountNotifyBox.IsChecked = _settings.MountNotifications;
     }
 
     private void RefreshPreferenceChoices()
@@ -39,51 +50,27 @@ public partial class MainWindow
         finally { _loadingSettingsControls = false; }
     }
 
-    private void LanguageChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
-    {
-        if (_loadingSettingsControls || !_initialized || _vm.IsBusy || _store is null ||
-            LanguageBox.SelectedValue is not string selection) return;
-        string previous = _settings.Language;
-        string next = L.NormalizeSelection(selection);
-        if (previous == next) return;
-        _settings.Language = next;
-        try { _store.Save(_settings); }
-        catch (Exception ex)
-        {
-            _settings.Language = previous;
-            RefreshPreferenceChoices();
-            AppDialogs.Show(this, ex.Message, L.Text("Rclonewinle"), MessageBoxButton.OK, MessageBoxImage.Error);
-            return;
-        }
-        try
-        {
-            ApplyLanguage();
-            _vm.Status = L.Text("SettingsSaved");
-        }
-        catch (Exception ex)
-        {
-            _vm.Status = ex.Message;
-            AppDialogs.Show(this, ex.Message, L.Text("Rclonewinle"), MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-    }
+    private async void CreateBackup_Click(object sender, RoutedEventArgs e) => await CreateBackupAsync();
 
-    private async void ExportSettings_Click(object sender, RoutedEventArgs e) => await RunAsync(async ct =>
+    // ANCHOR BACKUP_CREATE: always the complete set, password protected, into the chosen folder.
+    private async Task CreateBackupAsync() => await RunAsync(async ct =>
     {
         if (_secrets is null || _store is null) return;
         ArchiveOptionsWindow options = new(true) { Owner = this };
         if (options.ShowDialog() != true) return;
-        string? file = AppPathPicker.SaveFile(this, L.Text("ArchiveExport"), L.Text("ArchiveFilter"),
-            _paths.BackupDirectory, $"rcloneWinLE-{DateTime.Now:yyyyMMdd-HHmmss}.zip", ".zip");
-        if (file is null) return;
+        if (await Task.Run(HasPendingUploads, ct) && !Ask(L.Text("BackupPendingUploads"))) return;
         var password = options.Password;
-        bool include = options.IncludeCredentials;
+        string folder = _paths.BackupDirectory;
+        string file = Path.Combine(folder, BackupSchedule.FileName(DateTime.Now));
         ct.ThrowIfCancellationRequested();
         await Task.Run(() =>
         {
             byte[]? config = null, key = null;
             try
             {
-                if (include)
+                // Do not change permissions of a folder the user selected; the archive is encrypted.
+                Directory.CreateDirectory(folder);
+                if (File.Exists(_paths.ConfigFile))
                 {
                     // ANCHOR LIVE_EXPORT: read a single config snapshot; allow Rclone atomic replacement,
                     // but not concurrent in-place writers. Never modify the live configuration.
@@ -100,8 +87,14 @@ public partial class MainWindow
                     if (ConfigSecrets.IsEncrypted(config) && JsonSerializer.Deserialize<string>(key) is null)
                         throw new InvalidDataException(L.Text("ArchiveInvalidKey"));
                 }
+                var catalog = ThemePresentation.Catalog(_paths);
+                Dictionary<string, byte[]> others = new(StringComparer.OrdinalIgnoreCase);
+                foreach (var theme in catalog.List().Where(x => x.IsImported &&
+                    !x.Id.Equals(_settings.VisualThemeId, StringComparison.OrdinalIgnoreCase)))
+                    if (catalog.ReadImported(theme.Id) is { } bytes) others[theme.Id] = bytes;
                 using PortableSettings data = new(_settings, config, key,
-                    ThemePresentation.Catalog(_paths).ReadImported(_settings.VisualThemeId));
+                    catalog.ReadImported(_settings.VisualThemeId))
+                { OtherThemes = others, TransferLog = File.Exists(TransferLogFile) ? File.ReadAllBytes(TransferLogFile) : null };
                 SettingsArchive.Write(file, data, password);
             }
             finally
@@ -110,8 +103,26 @@ public partial class MainWindow
                 if (key is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
             }
         }, ct);
-        _vm.Status = L.Text("ArchiveExportDone");
+        string status = L.Text("BackupCreated", file);
+        // The new backup exists; a failed cleanup of old ones must not report it as failed.
+        try { BackupSchedule.Prune(folder); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { status += " " + ex.Message; }
+        _settings.StartsSinceBackup = 0;
+        _store.Save(_settings);
+        RefreshBackupInfo();
+        _vm.Status = status;
     }, L.Text("ArchiveExporting"));
+
+    private void RefreshBackupInfo()
+    {
+        try
+        {
+            var latest = BackupSchedule.List(_paths.BackupDirectory);
+            BackupInfoText.Text = latest.Count == 0 ? L.Text("BackupNone") :
+                L.Text("BackupLatest", latest[0].Time.ToString("g", System.Globalization.CultureInfo.CurrentCulture));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { BackupInfoText.Text = ex.Message; }
+    }
 
     private async void ImportSettings_Click(object sender, RoutedEventArgs e) =>
         await RunAsync(async ct => { await ImportSettingsAsync(ct, firstRun: false); }, L.Text("ArchiveImporting"));
@@ -127,17 +138,20 @@ public partial class MainWindow
         if (options.ShowDialog() != true) return false;
         string password = options.Password;
         using var data = await Task.Run(() => SettingsArchive.Read(file, password), ct);
-        bool restore = options.IncludeCredentials && data.Config is not null;
+        bool restore = data.Config is not null;
+        data.Settings.StartsSinceBackup = 0;
+        if (!ResolveImportedPaths(data.Settings)) return false;
         if (AppDialogs.Show(this, L.Text("ArchiveImportConfirm"), L.Text("ArchiveImport"),
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
         ct.ThrowIfCancellationRequested();
         if (restore)
         {
             if (_remotes is null) return false;
-            if (firstRun && !await EnsureRestoreEngineAsync(ct)) return false;
+            if (!await EnsureRestoreEngineAsync(ct)) return false;
             _ = GetEngine();
         }
         bool refreshed = await ApplyArchiveAsync(data, restore, ct);
+        if (data.TransferLog is not null) await RecordTransfersAsync(TransferLog.Parse(data.TransferLog));
         // On first start the account list has not been loaded yet. A settings-only
         // archive may still be used with an already existing local configuration.
         if (firstRun && !restore && _engine?.HasEngine == true)
@@ -150,6 +164,7 @@ public partial class MainWindow
             AppDialogs.Show(this, _vm.Status, L.Text("ArchiveImport"), MessageBoxButton.OK, MessageBoxImage.Warning);
         if (firstRun && !restore && data.Settings.Mappings.Count > 0)
             AppDialogs.Show(this, L.Text("FirstRunNoCredentials"), L.Text("ArchiveImport"), MessageBoxButton.OK, MessageBoxImage.Information);
+        if (data.Settings.Mappings.Count > 0) await OfferWinFspAfterRestoreAsync(ct);
         return true; // The settings transaction committed, even if presentation refresh failed.
     }
 
@@ -170,6 +185,7 @@ public partial class MainWindow
         string? stage = restore ? Path.Combine(_paths.ConfigDirectory, Guid.NewGuid().ToString("N") + ".conf") : null;
         bool configChanged = false, settingsChanged = false, registryChanged = false, cleanupFailed = false;
         string? importedThemeFile = null;
+        List<string> otherThemeFiles = [];
         string originalThemeId = data.Settings.VisualThemeId;
         try
         {
@@ -197,6 +213,15 @@ public partial class MainWindow
                     data.Settings.VisualThemeId = imported.Id;
                 }
             }
+            foreach (var theme in data.OtherThemes)
+            {
+                var catalog = ThemePresentation.Catalog(_paths);
+                byte[]? existing = null;
+                try { existing = catalog.ReadImported(theme.Key); }
+                catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException) { /* Import under a new ID. */ }
+                if (existing is null || !existing.AsSpan().SequenceEqual(theme.Value))
+                    otherThemeFiles.Add(Path.Combine(_paths.ThemeDirectory, catalog.ImportBytes(theme.Key, theme.Value).Id + ".json"));
+            }
             registryChanged = true;
             WindowsIntegration.SetAutostart(data.Settings.StartWithWindows);
             store.Save(data.Settings);
@@ -220,6 +245,7 @@ public partial class MainWindow
             });
             if (registryChanged) Restore(() => WindowsIntegration.SetAutostart(previous.StartWithWindows));
             if (importedThemeFile is not null) Restore(() => File.Delete(importedThemeFile));
+            foreach (string themeFile in otherThemeFiles) Restore(() => File.Delete(themeFile));
             data.Settings.VisualThemeId = originalThemeId;
             _settings = previous;
             _paths.SetStorageDirectories(previous);

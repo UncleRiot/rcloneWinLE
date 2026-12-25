@@ -5,27 +5,31 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using RcloneWinLE.Core;
+using RcloneWinLE.Services;
 using Forms = System.Windows.Forms;
 
 namespace RcloneWinLE;
 
 public partial class MainWindow
 {
-    private Icon? _trayBaseIcon, _trayCacheIcon, _trayErrorIcon;
-    private Icon[]? _trayFrames, _trayCacheFrames;
+    private Icon? _trayBaseIcon;
     private TrayTransferWindow? _transferWindow;
+    private TransferStatusView? _liveView;
     private System.Drawing.Point _trayStatusAnchor;
-    private readonly System.Diagnostics.Stopwatch _transferClock = new();
-    private const int TransferFrameCount = 60;
-    private const int TransferFrameMs = 20;
-    private DispatcherTimer? _transferPoll, _transferAnimation;
-    private bool _readingTransfers, _trayCloudActive, _trayCacheActive;
+    private DispatcherTimer? _transferPoll;
+    private bool _readingTransfers;
+    private readonly UploadEstimate _uploadEstimate = new();
+    private UploadTotal? _uploadTotal;
     private IReadOnlyList<(Guid Id, DateTimeOffset Start, TrayTransferSnapshot? Snapshot)> _transferSnapshots = [];
     // Bounded numeric-only history; no filenames, mount IDs or paths are serialized.
     private readonly Queue<(Guid Id, DateTimeOffset Time, TransferDiagnostic Data)> _diagnosticSamples = new();
 
     private sealed record TransferViewState(IReadOnlyList<TrayTransfer> Items, bool Available, bool Debug,
-        bool CacheRead, bool CacheWrite, bool Error, string[] Details, TrayDriveControl[] Controls);
+        bool CacheRead, bool CacheWrite, bool Error, string[] Details, TrayDriveControl[] Controls)
+    {
+        public string Total { get; init; } = "";
+        public bool Moving { get; init; }
+    }
 
     private (Guid Id, DateTimeOffset Start, TrayTransferSnapshot? Snapshot)[] CurrentTransferSnapshots() => ActiveTransferSessions()
         .Select(s => (s.Id, s.Start, Snapshot: _transferSnapshots.FirstOrDefault(x => x.Id == s.Id && x.Start == s.Start).Snapshot))
@@ -53,12 +57,14 @@ public partial class MainWindow
                 "unknown" => new[] { new TrayTransfer("Document.docx", TransferDirection.Unknown, null) },
                 "waiting" => new[] { upload with { Phase = TransferPhase.Waiting, Percent = null } },
                 "error" => new[] { upload with { Phase = TransferPhase.Failed, Percent = null } }, _ => Array.Empty<TrayTransfer>()
-            }, state != "unavailable", true, state == "cacheRead", state == "cacheWrite", state == "error", [], []);
+            }, state != "unavailable", true, state == "cacheRead", state == "cacheWrite", state == "error", [], [])
+            { Total = state is "upload" or "mixed" ? UploadTotalText(new(12, 1_500_000_000, TimeSpan.FromMinutes(8), false)) : "" };
         }
         var current = CurrentTransferSnapshots();
         List<TrayTransfer> items = [];
         List<string> details = [];
         List<TrayDriveControl> controls = [];
+        List<string> moves = [];
         foreach (var session in current)
         {
             var mapping = _settings.Mappings.FirstOrDefault(m => m.Id == session.Id);
@@ -72,6 +78,7 @@ public partial class MainWindow
                 continue;
             }
             items.AddRange(snapshot.Transfers.Select(i => i with { Provider = provider }));
+            if (snapshot.RecentMoves > 0) moves.Add(L.Text("TrayMoving", mapping.MountPoint, provider, snapshot.RecentMoves));
             List<string> activity = [];
             if (snapshot.CacheRead) activity.Add(L.Text("TrayCacheRead"));
             if (snapshot.CacheWrite) activity.Add(L.Text("TrayCacheWrite"));
@@ -93,7 +100,8 @@ public partial class MainWindow
         }
         return new(items.OrderBy(i => i.Phase == TransferPhase.InactiveRead).ToArray(), current.All(s => s.Snapshot?.RcAvailable == true && s.Snapshot.CacheTelemetryAvailable), false,
             current.Any(s => s.Snapshot?.CacheRead == true), current.Any(s => s.Snapshot?.CacheWrite == true),
-            current.Any(s => s.Snapshot?.Error == true), details.ToArray(), controls.ToArray());
+            current.Any(s => s.Snapshot?.Error == true), details.ToArray(), controls.ToArray())
+        { Total = string.Join(Environment.NewLine, moves.Prepend(UploadTotalText(_uploadTotal)).Where(t => t.Length > 0)), Moving = moves.Count > 0 };
     }
 
     private (Guid Id, DateTimeOffset Start)[] ActiveTransferSessions() => _settings.Mappings
@@ -105,8 +113,6 @@ public partial class MainWindow
         _transferPoll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _transferPoll.Tick += async (_, _) => await PollTransfersAsync();
         _transferPoll.Start();
-        _transferAnimation = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(TransferFrameMs) };
-        _transferAnimation.Tick += (_, _) => DrawTransferFrame();
     }
 
     private async Task PollTransfersAsync()
@@ -120,6 +126,9 @@ public partial class MainWindow
                 (s.Id, s.Start, Snapshot: await mounts.ReadTransferSnapshotAsync(s.Id, s.Start).ConfigureAwait(false)))));
             if (_tray is null) return;
             _transferSnapshots = result;
+            _uploadTotal = _uploadEstimate.Observe(result.SelectMany(s => s.Snapshot?.Transfers ?? []).ToArray(),
+                result.All(s => s.Snapshot?.RcAvailable == true), DateTimeOffset.UtcNow);
+            await RecordTransfersAsync(result.SelectMany(s => s.Snapshot?.Completed ?? []).ToArray());
             var now = DateTimeOffset.UtcNow;
             foreach (var sample in result)
             {
@@ -132,12 +141,32 @@ public partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or OperationCanceledException or System.Net.Http.HttpRequestException or System.Text.Json.JsonException)
         {
             _transferSnapshots = [];
+            _uploadTotal = _uploadEstimate.Observe([], false, DateTimeOffset.UtcNow);
         }
         finally { _readingTransfers = false; }
-        if (_tray is not null) { RefreshTransferTray(); RefreshCacheOverrides(); }
+        if (_tray is not null) { RefreshTransferTray(); }
     }
 
     private void TrayDebug_Changed(object sender, RoutedEventArgs e) => RefreshTransferTray();
+
+    private static string UploadTotalText(UploadTotal? total)
+    {
+        if (total is null) return "";
+        List<string> parts = [L.Text("TrayUploadsOpen", total.Files)];
+        if (total.Bytes is long bytes)
+            parts.Add(bytes >= 1_000_000_000 ? $"{bytes / 1e9:N1} GB" : $"{Math.Ceiling(bytes / 1e6):N0} MB");
+        if (total.Left is { } left)
+        {
+            // Rounded up and coarse on purpose: an estimate must not look exact.
+            int minutes = (int)Math.Ceiling(left.TotalMinutes);
+            if (minutes >= 60) minutes = (int)Math.Ceiling(minutes / 5.0) * 5;
+            parts.Add(left.TotalSeconds < 60 ? L.Text("TrayTimeLeftShort")
+                : minutes < 60 ? L.Text("TrayTimeLeftMinutes", minutes)
+                : L.Text("TrayTimeLeftHours", minutes / 60, minutes % 60));
+        }
+        else if (total.Calculating) parts.Add(L.Text("TrayTimeCalculating"));
+        return string.Join(" · ", parts);
+    }
 
     private static string DirectionLabel(TrayTransfer item)
     {
@@ -168,6 +197,7 @@ public partial class MainWindow
         if (view.CacheRead) parts.Add(L.Text("TrayCacheRead"));
         if (view.Items.Any(x => x.Phase == TransferPhase.Waiting)) parts.Add(L.Text("TrayWaitingUpload"));
         if (view.Items.Any(x => x.Phase == TransferPhase.Cancelled)) parts.Add(L.Text("TrayCancelled"));
+        if (view.Moving && active.Length == 0) parts.Add(L.Text("TrayMovingSummary"));
         if (parts.Count == 0) parts.Add(L.Text(view.Available ? "TrayIdle" : "TrayUnavailable"));
         return string.Join(" · ", parts);
     }
@@ -192,8 +222,8 @@ public partial class MainWindow
         if (_mounts is not { } mounts || _vm.IsBusy || TrayDebugEnabled?.IsChecked == true)
             throw new InvalidOperationException(L.Text("TrayUnavailable"));
         string message = L.Text(restart ? "TrayRetryMountWarning" : "TrayStopMountWarning", drive.Drive) +
-            Environment.NewLine + mounts.GetDisconnectWarning(drive.Id);
-        if (AppDialogs.Show(_transferWindow, message, L.Text("TrayTransferStatus"), MessageBoxButton.YesNo,
+            Environment.NewLine + await WithPendingUploadsAsync(mounts.GetDisconnectWarning(drive.Id), drive.Id);
+        if (AppDialogs.Show(_transferWindow is { IsVisible: true } flyout ? flyout : this, message, L.Text("TrayTransferStatus"), MessageBoxButton.YesNo,
                 MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
             throw new OperationCanceledException(L.Text("OperationCanceled"));
         await mounts.RecoverTransferMountAsync(drive.Id, drive.Start, restart);
@@ -235,46 +265,29 @@ public partial class MainWindow
         string text = (view.Debug ? L.Text("TrayDebug") + ": " : "rcloneWinLE: ") + summary;
         text = text.Length > 63 ? text[..63] : text;
         if (_tray.Text != text) _tray.Text = text;
-        _trayCloudActive = !view.Error && view.Items.Any(x => x.Phase == TransferPhase.Active);
-        _trayCacheActive = !view.Error && (view.CacheRead || view.CacheWrite);
-        if (view.Error)
-        {
-            _transferAnimation?.Stop(); _transferClock.Stop();
-            SetTrayIcon(_trayErrorIcon ??= BuildStatusIcon(_trayBaseIcon, error: true));
-        }
-        else if (_trayCloudActive || _trayCacheActive)
-        {
-            if (_trayCacheActive) _trayCacheIcon ??= BuildStatusIcon(_trayBaseIcon, error: false);
-            if (_trayCloudActive) _trayFrames ??= BuildTransferFrames(_trayBaseIcon);
-            if (_trayCloudActive && _trayCacheActive) _trayCacheFrames ??= BuildTransferFrames(_trayCacheIcon!);
-            if (SystemParameters.ClientAreaAnimation && _transferAnimation is not null)
-            {
-                if (!_transferAnimation.IsEnabled) { _transferClock.Restart(); _transferAnimation.Start(); }
-            }
-            else { _transferAnimation?.Stop(); _transferClock.Reset(); }
-            DrawTransferFrame();
-        }
-        else
-        {
-            _transferAnimation?.Stop(); _transferClock.Stop(); SetTrayIcon(_trayBaseIcon);
-        }
+        // ANCHOR TRAY_STATE_ICON: failure before transfer; upload wins if both directions run.
+        var running = view.Items.Where(x => x.Phase == TransferPhase.Active).Select(x => x.Direction).ToHashSet();
+        bool failed = view.Error || HasMountFailure;
+        TrayGlyph moving = IsMounting ? TrayGlyph.Dot
+            : failed ? TrayGlyph.None
+            : running.Contains(TransferDirection.Upload) ? TrayGlyph.Upload
+            : running.Contains(TransferDirection.Download) ? TrayGlyph.Download
+            : TrayGlyph.None;
+        UpdateTrayBlink(moving != TrayGlyph.None);
+        SetTrayIcon(GlyphIcon(moving != TrayGlyph.None ? (_blinkOn ? moving : TrayGlyph.None)
+            : failed ? TrayGlyph.Cross
+            : MountStates().Any(s => s == MountState.Connected) ? TrayGlyph.Check : TrayGlyph.None));
         if (_transferWindow is { } window && (window.IsVisible || includeHiddenWindow))
-            window.UpdateStatus(view.Items, view.Available, view.Debug, summary, DirectionLabel, view.Details, view.Controls);
+            window.UpdateStatus(view.Items, view.Available, view.Debug, summary, view.Total, DirectionLabel, view.Details, view.Controls);
+        if (IsVisible && LiveTab.IsSelected)
+        {
+            if (_liveView is null)
+                LiveScroll.Content = _liveView = new TransferStatusView(ChangeUploadExpiryAsync, ChangeTransferLimitAsync, RecoverTransferMountAsync, 25);
+            _liveView.Update(view.Items, view.Available, view.Debug, summary, view.Total, DirectionLabel, view.Details, view.Controls);
+        }
     }
 
     private void SetTrayIcon(Icon icon) { if (_tray is not null && !ReferenceEquals(_tray.Icon, icon)) _tray.Icon = icon; }
-
-    private void DrawTransferFrame()
-    {
-        if (_trayBaseIcon is null) return;
-        bool blink = _trayCacheActive && (_transferClock.ElapsedMilliseconds / 450 % 2 == 0);
-        if (_trayCloudActive)
-        {
-            var frames = blink ? _trayCacheFrames : _trayFrames;
-            if (frames is { Length: > 0 }) SetTrayIcon(frames[(int)(_transferClock.ElapsedMilliseconds / TransferFrameMs % frames.Length)]);
-        }
-        else if (_trayCacheActive) SetTrayIcon(blink ? _trayCacheIcon! : _trayBaseIcon);
-    }
 
     private void ShowTransferStatus()
     {
@@ -292,70 +305,11 @@ public partial class MainWindow
         window.ShowNearTray();
     }
 
-    private static Icon BuildStatusIcon(Icon original, bool error)
-    {
-        using var bitmap = new Bitmap(32, 32, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        using (var graphics = Graphics.FromImage(bitmap))
-        {
-            graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            graphics.DrawIcon(original, new Rectangle(0, 0, 32, 32));
-            if (error)
-            {
-                using var brush = new SolidBrush(Color.FromArgb(230, 35, 40));
-                using var border = new Pen(Color.White, 1.5f);
-                graphics.FillEllipse(brush, 15, 15, 16, 16);
-                graphics.DrawEllipse(border, 15, 15, 16, 16);
-                graphics.DrawLine(border, 23, 18, 23, 24);
-                graphics.DrawLine(border, 23, 26, 23, 28);
-            }
-        }
-        if (!error)
-        {
-            // ANCHOR TRAY_CACHE_TINT: tint only the light inner drive glyph;
-            // keep the blue background, dark glyph details and transparency intact.
-            for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++)
-            {
-                var c = bitmap.GetPixel(x, y);
-                if (c.A == 0 || c.R < 150 || c.B - c.R > 80 || c.G - c.R > 55) continue;
-                double strength = Math.Clamp((c.R - 135) / 100.0, 0.0, 1.0);
-                bitmap.SetPixel(x, y, Color.FromArgb(c.A,
-                    c.R - (int)Math.Round(65 * strength),
-                    c.G - (int)Math.Round(8 * strength),
-                    c.B - (int)Math.Round(65 * strength)));
-            }
-        }
-        return CloneIcon(bitmap);
-    }
-
     private static Icon CloneIcon(Bitmap bitmap)
     {
         IntPtr handle = bitmap.GetHicon();
         try { using var borrowed = System.Drawing.Icon.FromHandle(handle); return (Icon)borrowed.Clone(); }
         finally { DestroyIcon(handle); }
-    }
-
-    private static Icon[] BuildTransferFrames(Icon original)
-    {
-        var frames = new List<Icon>();
-        try
-        {
-            for (int i = 0; i < TransferFrameCount; i++)
-            {
-                using var bitmap = new Bitmap(32, 32, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-                using var graphics = Graphics.FromImage(bitmap);
-                graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                graphics.DrawIcon(original, new Rectangle(0, 0, 32, 32));
-                using var background = new SolidBrush(Color.FromArgb(22, 31, 25));
-                graphics.FillEllipse(background, 8, 8, 24, 24);
-                using var track = new Pen(Color.FromArgb(57, 78, 64), 3.8f);
-                graphics.DrawEllipse(track, 12, 12, 16, 16);
-                using var pen = new Pen(Color.FromArgb(48, 240, 92), 3.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-                graphics.DrawArc(pen, 12, 12, 16, 16, i * (360f / TransferFrameCount), 245);
-                frames.Add(CloneIcon(bitmap));
-            }
-            return frames.ToArray();
-        }
-        catch { foreach (var frame in frames) frame.Dispose(); throw; }
     }
 
     [DllImport("user32.dll")]
@@ -364,12 +318,11 @@ public partial class MainWindow
 
     private void DisposeTray()
     {
-        _transferPoll?.Stop(); _transferAnimation?.Stop(); _transferClock.Stop();
+        _transferPoll?.Stop();
         _transferWindow?.ClosePermanently(); _transferWindow = null;
         if (_tray is not null) { _tray.Visible = false; _tray.ContextMenuStrip?.Dispose(); _tray.Dispose(); _tray = null; }
-        if (_trayFrames is not null) foreach (var frame in _trayFrames) frame.Dispose();
-        if (_trayCacheFrames is not null) foreach (var frame in _trayCacheFrames) frame.Dispose();
-        _trayFrames = null; _trayCacheFrames = null; _trayCacheIcon?.Dispose(); _trayCacheIcon = null;
-        _trayErrorIcon?.Dispose(); _trayErrorIcon = null; _trayBaseIcon?.Dispose(); _trayBaseIcon = null;
+        // The icons go last: hiding the tray icon still reads the one it shows.
+        DisposeTrayState();
+        _trayBaseIcon?.Dispose(); _trayBaseIcon = null;
     }
 }

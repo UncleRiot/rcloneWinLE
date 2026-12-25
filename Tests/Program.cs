@@ -27,11 +27,13 @@ internal static class Program
         try
         {
             CheckModels();
+            CheckDataRoot();
             CheckTrayTransfers();
             CheckCentralCache();
             CheckSettings();
             CheckAppReleases();
             CheckLocalizationAndArchives();
+            CheckBackupSchedule();
             CheckDriveRows();
             await CheckProcessRunnerAsync();
             await EngineChecks.RunAsync(Check);
@@ -51,6 +53,52 @@ internal static class Program
         if (!condition) throw new InvalidOperationException("FAILED: " + description);
         _checks++;
         Console.WriteLine("PASS: " + description);
+    }
+
+    private static void CheckDataRoot()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "rcloneWinLE-data-" + Guid.NewGuid().ToString("N"));
+        string app = Path.Combine(root, "app"), data = Path.Combine(root, "data"), copy = Path.Combine(root, "copy");
+        try
+        {
+            Directory.CreateDirectory(app);
+            Check(DataRootArgument.Resolve([], app) == new DataRootArgument.Result(null), "No --data and no pointer keep the portable default");
+            Check(DataRootArgument.Resolve(["--data"], app).InvalidPath is not null, "--data without a folder is refused");
+            Check(DataRootArgument.Resolve(["--data", "relative"], app).InvalidPath is not null, "--data needs an absolute path");
+            Directory.CreateDirectory(Path.Combine(data, "Settings"));
+            Check(DataRootArgument.Resolve(["--data", data], app).InvalidPath is not null, "--data refuses a folder without settings");
+            File.WriteAllText(Path.Combine(data, "Settings", "settings.json"), "{}");
+            Check(DataRootArgument.Resolve(["--autostart", "--data", data], app) == new DataRootArgument.Result(data, true), "--data accepts an existing installation");
+            Check(DataRootArgument.Resolve(["--data", data + "\""], app).Root == data, "--data tolerates the stray quote of a trailing backslash");
+            DataRootArgument.WritePointer(app, data);
+            Check(DataRootArgument.Resolve([], app) == new DataRootArgument.Result(data), "The pointer file selects the data folder");
+            Check(DataRootArgument.Resolve(["--data", app], copy) == new DataRootArgument.Result(data, true), "--data follows the installation's pointer");
+            Directory.CreateDirectory(Path.Combine(data, "config", ".wizard-x"));
+            File.WriteAllText(Path.Combine(data, "config", "rclone.conf"), "x");
+            File.WriteAllText(Path.Combine(data, "config", ".wizard-x", "stale"), "x");
+            DataRootArgument.Copy(data, copy, path => Directory.CreateDirectory(path));
+            Check(DataRootArgument.HasData(copy) && File.Exists(Path.Combine(copy, "config", "rclone.conf"))
+                && !Directory.Exists(Path.Combine(copy, "config", ".wizard-x")) && DataRootArgument.HasData(data), "Data is copied, originals are kept");
+            bool refused = false;
+            try { DataRootArgument.Copy(data, copy, path => Directory.CreateDirectory(path)); }
+            catch (IOException) { refused = true; }
+            Check(refused, "A used target is never overwritten");
+            using (var queued = System.Text.Json.JsonDocument.Parse("{\"queue\":[{},{}]}"))
+                Check(RcloneWinLE.Services.MountService.CountQueued(queued.RootElement) == 2 && RcloneWinLE.Services.MountService.CountQueued(default) == 0, "Waiting uploads are counted from the queue");
+            Check(!AutostartEntry.IsSourceBuild(app), "An installed copy may own the autostart");
+            File.WriteAllText(Path.Combine(app, "rcloneWinLE.csproj"), "");
+            Check(AutostartEntry.IsSourceBuild(Path.Combine(app, "bin", "Debug")), "Build outputs never own the autostart");
+            File.Delete(Path.Combine(app, "rcloneWinLE.csproj"));
+            Check(NativeLogDiagnostic.IsSignInExpired("couldn't fetch token: invalid_grant: maybe token expired?") && !NativeLogDiagnostic.IsSignInExpired("HTTP 403 access denied") && !NativeLogDiagnostic.IsSignInExpired(null), "Only a dead sign-in asks for signing in again");
+            Check(DataRootArgument.Anchor(["--data", data + "\""], app) == data && DataRootArgument.Anchor([], app) == app, "The pointer belongs to the --data folder, else to the app folder");
+            DataRootArgument.RemoveData(copy, [Path.Combine(copy, "config", "cache")]);
+            Check(!DataRootArgument.HasData(copy) && Directory.Exists(Path.Combine(copy, "config")), "A move removes the old data but never a folder holding cache or backups");
+            Directory.Delete(data, true);
+            Check(DataRootArgument.Resolve([], app).InvalidPath is not null, "A missing data folder never starts an empty setup");
+            DataRootArgument.WritePointer(app, app);
+            Check(!File.Exists(Path.Combine(app, DataRootArgument.PointerFile)), "The application folder needs no pointer");
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
     private static void CheckTrayTransfers()
@@ -181,6 +229,28 @@ internal static class Program
             TrayTransferStatus.MergeQueue(items, queue.RootElement);
             Check(items.Count == 1 && items[0].Phase == TransferPhase.Waiting && items[0].QueueId == 1, "Actual queued upload is distinct from active transfer");
             Check(TrayTransferStatus.IsWaiting(queue.RootElement, 1, "file", true) && !TrayTransferStatus.IsWaiting(queue.RootElement, 2, "file"), "Queue controls verify the upload ID and name");
+
+            var estimate = new UploadEstimate();
+            TrayTransfer Upload(string file, long size, long bytes) => new(file, TransferDirection.Upload, null) { FullPath = file, Size = size, Bytes = bytes };
+            UploadTotal? total = null;
+            for (int second = 0; second <= 20; second += 2)
+                total = estimate.Observe([Upload("a", 1000, second * 10)], true, now.AddSeconds(second));
+            Check(total is { Files: 1, Bytes: 800, Left: { } left } && Math.Abs(left.TotalSeconds - 80) < 0.1, "Upload time left follows the measured rate");
+            Check(estimate.Observe([Upload("a", 1000, 200)], true, now.AddSeconds(60)) is { Left: null, Calculating: false }, "Stalled uploads show no time");
+            Check(estimate.Observe([], false, now) is null && estimate.Observe([Upload("a", 1000, 0)], true, now) is { Calculating: true }, "Lost telemetry restarts the estimate");
+
+            var legacy = new AppSettings { Mappings = [new DriveMapping { RemoteName = "OneDrive", CacheMode = VfsCacheMode.Minimal, CacheMaxSizeGiB = 25 }] };
+            var global = SettingsStore.Clone(legacy);
+            Check(global.Mappings[0] is { CacheMode: VfsCacheMode.Full, CacheMaxSizeGiB: 25 } && global.CacheMaxSizeGiB == 25, "Older drives get upload and download cache and keep their limit");
+            var uploadOnly = new AppSettings { DownloadCache = false, CacheMaxSizeGiB = -1, Mappings = [new DriveMapping { RemoteName = "OneDrive" }] };
+            var limits = SettingsStore.Clone(uploadOnly);
+            limits.Mappings[0].CacheDirectory = dir;
+            var uploadArgs = MountArguments.Build(limits.Mappings[0], "config", "log");
+            Check(uploadArgs[uploadArgs.IndexOf("--vfs-cache-mode") + 1] == "writes" && uploadArgs[uploadArgs.IndexOf("--vfs-cache-max-size") + 1] == "off"
+                && uploadArgs[uploadArgs.IndexOf("--vfs-cache-max-age") + 1] == "1m", "Without download cache only uploads are buffered, unlimited size is passed through");
+            var added = new DriveMapping();
+            new AppSettings().ApplyCachePolicy(added);
+            Check(added is { CacheMode: VfsCacheMode.Full, CacheMaxSizeGiB: 10, CacheMaxAgeHours: 24 }, "New drives use upload and download cache");
         }
         finally { Directory.Delete(dir, recursive: true); }
     }
@@ -347,6 +417,72 @@ internal static class Program
         L.Select("de");
         Check(first.ConnectionAction == L.Text("Connect") && vm.ConnectedSummary == "0 von 2 verbunden", "Row action and summary use the live language catalog");
         L.Select("en");
+    }
+
+    private static void CheckBackupSchedule()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "rcloneWinLE-checks-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var start = new DateTime(2026, 1, 1, 12, 0, 0);
+            for (int i = 0; i < 5; i++) File.WriteAllText(Path.Combine(dir, BackupSchedule.FileName(start.AddDays(i))), "x");
+            string foreign = Path.Combine(dir, "rcloneWinLE-backup-mine.zip");
+            File.WriteAllText(foreign, "x");
+            BackupSchedule.Prune(dir);
+            var left = BackupSchedule.List(dir);
+            Check(left.Count == BackupSchedule.Keep && left[0].Time == start.AddDays(4) && left[^1].Time == start.AddDays(2),
+                "Backup retention keeps the newest three");
+            Check(File.Exists(foreign), "Backup retention never deletes differently named files");
+            Check(!BackupSchedule.IsReminderDue(0, 20) && !BackupSchedule.IsReminderDue(19, 20) && BackupSchedule.IsReminderDue(20, 20) &&
+                !BackupSchedule.IsReminderDue(21, 20) && BackupSchedule.IsReminderDue(40, 20) && !BackupSchedule.IsReminderDue(20, 0),
+                "Backup reminder is due on every n-th start only");
+
+            byte[] preset;
+            using (var stream = typeof(PortableThemes.Core.ThemeCatalog).Assembly.GetManifestResourceStream("PortableThemes.Core.Presets.Campfire.json")!)
+            using (var memory = new MemoryStream()) { stream.CopyTo(memory); preset = memory.ToArray(); }
+            string archive = Path.Combine(dir, "themes.zip");
+            using (var data = new PortableSettings(new AppSettings(), [1, 2, 3], [4, 5, 6])
+                { OtherThemes = new Dictionary<string, byte[]> { ["MyFire"] = preset } })
+                SettingsArchive.Write(archive, data, "test-password-123");
+            using var restored = SettingsArchive.Read(archive, "test-password-123");
+            Check(restored.OtherThemes.Count == 1 && restored.OtherThemes["MyFire"].SequenceEqual(preset),
+                "Further imported themes survive a backup roundtrip");
+
+            var mapping = new DriveMapping { RemoteName = "Work", RemotePath = "Docs" };
+            var begin = DateTimeOffset.Parse("2026-01-01T10:00:00+00:00", System.Globalization.CultureInfo.InvariantCulture);
+            using var history = System.Text.Json.JsonDocument.Parse("""
+                {"transferred":[
+                 {"name":"a.txt","size":5,"bytes":5,"error":"","dstFs":"Work{x}:Docs","completed_at":"2026-01-01T10:01:00Z"},
+                 {"name":"b.txt","size":5,"bytes":5,"error":"","srcFs":"Work:Docs","completed_at":"2026-01-01T10:02:00Z"},
+                 {"name":"failed.txt","size":5,"bytes":5,"error":"boom","srcFs":"Work:Docs","completed_at":"2026-01-01T10:03:00Z"},
+                 {"name":"listed.txt","checked":true,"srcFs":"Work:Docs","completed_at":"2026-01-01T10:03:00Z"}]}
+                """);
+            var done = TrayTransferStatus.ParseCompleted(history.RootElement, mapping, begin, begin.AddHours(1));
+            Check(done.Count == 2 && done[0] is { Direction: TransferDirection.Upload, Account: "Work", Path: "Docs/a.txt" } &&
+                done[1].Direction == TransferDirection.Download, "Transfer log keeps successful transfers with account and cloud path");
+
+            string log = Path.Combine(dir, "logs", TransferLog.FileName);
+            TransferLog.Add(log, done);
+            TransferLog.Add(log, [done[0] with { Time = done[0].Time.AddMinutes(1) }]);
+            File.AppendAllText(log, "not json\n");
+            Check(TransferLog.Read(log).SequenceEqual(done), "Transfer log folds repeats and skips damaged lines");
+
+            string movedLine = "{\"time\":\"2026-01-01T10:05:00.123456789Z\",\"level\":\"info\",\"msg\":\"Moved (server-side) to: tiles/new/1.blp\",\"object\":\"tiles/1.blp\"}";
+            var movedFiles = TrayTransferStatus.ParseMoves([movedLine, "{\"time\":\"2026-01-01T10:05:00Z\",\"msg\":\"Copied (new)\",\"object\":\"a\"}", "Moved (server-side) to: broken"],
+                mapping, begin, begin.AddHours(1));
+            Check(movedFiles.Count == 1 && movedFiles[0] is { Direction: TransferDirection.Move, Account: "Work", Path: "Docs/tiles/1.blp", Target: "Docs/tiles/new/1.blp" },
+                "Server-side moves are read with old and new cloud path");
+            string moveLog = Path.Combine(dir, "logs", "moves.jsonl");
+            TransferLog.Add(moveLog, [movedFiles[0], movedFiles[0] with { Target = "Docs/other.blp" }]);
+            Check(TransferLog.Read(moveLog).Count == 2 && TransferLog.Read(moveLog).Contains(movedFiles[0]), "Transfer log keeps moves with their target");
+
+            using (var data = new PortableSettings(new AppSettings(), [1, 2, 3], [4, 5, 6]) { TransferLog = File.ReadAllBytes(log) })
+                SettingsArchive.Write(archive, data, "test-password-123");
+            using var withLog = SettingsArchive.Read(archive, "test-password-123");
+            Check(TransferLog.Parse(withLog.TransferLog!).SequenceEqual(done), "Transfer log survives a backup roundtrip");
+        }
+        finally { Directory.Delete(dir, recursive: true); }
     }
 
     private static void CheckLocalizationAndArchives()

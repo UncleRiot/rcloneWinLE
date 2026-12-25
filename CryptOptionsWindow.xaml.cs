@@ -15,11 +15,14 @@ public partial class CryptOptionsWindow : Window
     private CryptProfileOptions? _original;
     private bool _busy;
 
-    public CryptOptionsWindow(RemoteConfigurationService service, ConfigSecrets secrets, string profileName)
+    private readonly Func<bool> _mayModify;
+
+    public CryptOptionsWindow(RemoteConfigurationService service, ConfigSecrets secrets, string profileName, Func<bool> mayModify)
     {
         _service = service;
         _secrets = secrets;
         _profileName = profileName;
+        _mayModify = mayModify;
         InitializeComponent();
         ProfileValue.Text = profileName;
         Loaded += WindowLoaded;
@@ -60,6 +63,7 @@ public partial class CryptOptionsWindow : Window
             L.Text("ProfileNfilenamesNencryptDirectoryNamesNN", _profileName, _original.FilenameEncryption, mode, _original.DirectoryNameEncryption, directories) +
             L.Text("OnlyTheTwoCryptSettingsAreChangedA"),
             L.Text("ChangeCryptSettings"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (!_mayModify()) return;
         SetBusy(true);
         string? backup = null;
         try

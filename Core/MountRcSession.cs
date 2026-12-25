@@ -26,6 +26,10 @@ public sealed class MountRcSession
     internal NativeLogDiagnostic? NativeLog { get; set; }
     internal DateTimeOffset NextNativeLogScan { get; set; }
     internal long HistoryErrors { get; set; } = -1;
+    internal long CompletedCount { get; set; } = -1;
+    internal DateTimeOffset? LastCompleted { get; set; }
+    internal DateTimeOffset? LastMoved { get; set; }
+    internal DateTimeOffset NextCompletedAttempt { get; set; }
     internal JsonElement? History { get; set; }
     internal DateTimeOffset NextHistoryAttempt { get; set; }
     public string Address => "127.0.0.1:" + _port.ToString(System.Globalization.CultureInfo.InvariantCulture);

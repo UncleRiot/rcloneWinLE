@@ -1,7 +1,0 @@
-Version: v1.76.0
-Archive: rclone-v1.76.0-windows-amd64.zip
-Archive SHA256: 8b4fd2737ade4e70c057ef4a49deb7cffe94b0fb9d7587c189d149823f21a1dc
-Executable SHA256: acd80683e23151e93bbe0d6ffa74d26e542ec510332f630beecb9944f8d1a623
-Source: https://downloads.rclone.org/v1.76.0/rclone-v1.76.0-windows-amd64.zip
-SHA256SUMS: https://downloads.rclone.org/v1.76.0/SHA256SUMS
-Verification: SHA256 against official HTTPS SHA256SUMS; no separate PGP signature validation

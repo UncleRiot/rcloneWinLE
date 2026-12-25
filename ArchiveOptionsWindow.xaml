@@ -5,7 +5,6 @@
         Width="510" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner">
     <StackPanel Margin="20">
         <TextBlock x:Name="Description" TextWrapping="Wrap" Margin="0,0,0,14"/>
-        <CheckBox x:Name="CredentialsBox" Margin="0,0,0,12"/>
         <TextBlock Text="{loc:Loc ArchivePassword}" Margin="0,0,0,4"/>
         <PasswordBox x:Name="PasswordInput" AutomationProperties.Name="{loc:Loc ArchivePassword}" Margin="0,0,0,12"/>
         <StackPanel x:Name="RepeatPanel">

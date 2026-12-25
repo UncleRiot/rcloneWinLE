@@ -34,8 +34,9 @@ public static class MountArguments
         {
             if (!Path.IsPathFullyQualified(mapping.CacheDirectory)) throw new ArgumentException(L.Text("TheFileCacheRequiresAnAbsoluteLocalFolder"), nameof(mapping));
             args.AddRange(["--cache-dir", mapping.EffectiveCacheDirectory,
-                "--vfs-cache-max-size", mapping.CacheMaxSizeGiB.ToString(CultureInfo.InvariantCulture) + "G",
-                "--vfs-cache-max-age", mapping.CacheMaxAgeHours.ToString(CultureInfo.InvariantCulture) + "h",
+                "--vfs-cache-max-size", mapping.CacheMaxSizeGiB < 0 ? "off" : mapping.CacheMaxSizeGiB.ToString(CultureInfo.InvariantCulture) + "G",
+                // Without download caching, uploaded copies are dropped soon after the upload.
+                "--vfs-cache-max-age", mapping.CacheMode == VfsCacheMode.Writes ? "1m" : mapping.CacheMaxAgeHours.ToString(CultureInfo.InvariantCulture) + "h",
                 "--vfs-write-back", "5s"]);
         }
         // Full VFS already buffers reads on disk. Avoid the additional asynchronous

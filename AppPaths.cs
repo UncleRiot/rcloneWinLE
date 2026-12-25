@@ -7,7 +7,11 @@ namespace RcloneWinLE.Services;
 public sealed class AppPaths
 {
     // ANCHOR PORTABLE_PATHS: only cache and backup targets are user-configurable.
-    public AppPaths(string? root = null) => Root = Path.GetFullPath(root ?? AppContext.BaseDirectory);
+    public AppPaths(string? root = null) => Root = Path.GetFullPath(root ?? DataOverride ?? AppContext.BaseDirectory);
+    // Set once at startup from --data, before any view or service exists.
+    public static string? DataOverride { get; set; }
+    public static bool ForeignData { get; set; } // --data only, not the pointer file
+    public static string PointerDirectory { get; set; } = AppContext.BaseDirectory;
     public string Root { get; }
     public string SettingsDirectory => Path.Combine(Root, "Settings");
     public string SettingsFile => Path.Combine(SettingsDirectory, "settings.json");
@@ -60,6 +64,7 @@ public sealed class AppPaths
     {
         string cache = ResolveCacheDirectory(settings.DefaultCacheDirectory);
         foreach (var mapping in settings.Mappings) mapping.CentralCacheDirectory = cache;
+        settings.BindCachePolicy();
     }
     // ANCHOR RCLONE_DEFAULT_LOCATIONS: override the engine's OS-default config and cache.
     public IReadOnlyDictionary<string, string> RcloneLocations() => new Dictionary<string, string>
@@ -157,6 +162,17 @@ public sealed class AppPaths
             CopyFile(Path.Combine(LegacyRoot, "config", name), Path.Combine(ConfigDirectory, name));
         CopyFile(Path.Combine(LegacyRoot, "settings.json"), SettingsFile);
         File.Move(pending, marker, overwrite: true);
+    }
+
+    // ANCHOR FOREIGN_DATA_BACKUP: a --data build may change the format; keep the last five states.
+    public void BackupBeforeForeignAccess(int keep = 5)
+    {
+        string target = NewBackupDirectory("data");
+        foreach (string file in new[] { SettingsFile, ConfigFile, SecretFile })
+            if (File.Exists(file)) File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
+        foreach (var old in new DirectoryInfo(BackupDirectory).GetDirectories("rcloneWinLE-data-*")
+                     .OrderByDescending(x => x.CreationTimeUtc).Skip(keep))
+            old.Delete(recursive: true);
     }
 
     public static void ProtectDirectory(string path)

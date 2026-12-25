@@ -17,6 +17,9 @@ public sealed class SettingsStore(string path, Func<string>? newBackupDirectory 
         return Deserialize(File.ReadAllBytes(path));
     }
 
+    // Detached copy for drafts that are only published after validation.
+    public static AppSettings Clone(AppSettings settings) => Deserialize(Serialize(settings));
+
     // SSOT-SETTINGS-SERIALIZATION: disk and portable archives use the same schema and validation.
     public static AppSettings Deserialize(byte[] data)
     {
@@ -25,12 +28,14 @@ public sealed class SettingsStore(string path, Func<string>? newBackupDirectory 
         if (settings.Mappings is not null && settings.DefaultCacheDirectory is not null)
             foreach (var mapping in settings.Mappings)
                 if (mapping is not null) mapping.CentralCacheDirectory = settings.DefaultCacheDirectory;
+        settings.BindCachePolicy();
         Validate(settings);
         return settings;
     }
 
     public static byte[] Serialize(AppSettings settings)
     {
+        settings.BindCachePolicy();
         Validate(settings);
         return JsonSerializer.SerializeToUtf8Bytes(settings, Options);
     }
@@ -71,6 +76,10 @@ public sealed class SettingsStore(string path, Func<string>? newBackupDirectory 
             throw new InvalidDataException(L.Text("VisualThemeInvalid"));
         if (!Enum.IsDefined(settings.Theme))
             throw new InvalidDataException(L.Text("ThemeInvalid"));
+        if (settings.BackupReminderStarts is < 0 or > BackupSchedule.MaxReminderStarts || settings.StartsSinceBackup < 0)
+            throw new InvalidDataException(L.Text("BackupReminderInvalid"));
+        if (settings.CacheMaxSizeGiB is < -1 or 0 or > 1_048_576) throw new InvalidDataException(L.Text("CacheSize1To1048576Gib"));
+        if (settings.CacheMaxAgeHours is < 1 or > 87600) throw new InvalidDataException(L.Text("CacheAge1To87600Hours"));
         if (settings.Mappings is null || settings.Mappings.Any(x => x is null))
             throw new InvalidDataException(L.Text("InvalidDriveList"));
         if (settings.Mappings.Select(x => x.Id).Distinct().Count() != settings.Mappings.Count)

@@ -30,18 +30,11 @@
                 <TextBlock Text="{loc:Loc EmptyEntireOnedriveRoot}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,5"/>
                 <TextBlock x:Name="TargetText" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,8"/>
                 <Separator Margin="0,10,0,12"/>
-                <Expander x:Name="AdvancedSettings" Header="{loc:Loc AdvancedSettingsCacheStartupWriteProtection}" IsExpanded="False">
+                <CheckBox x:Name="AutoConnectBox" Content="{loc:Loc ConnectAtAppStartup}" Margin="0,0,0,8"/>
+                <Expander x:Name="AdvancedSettings" Header="{loc:Loc AdvancedDriveSettings}" IsExpanded="False">
                     <StackPanel Margin="0,12,0,4">
-                        <TextBlock Text="{loc:Loc FileCache}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,5"/>
-                        <ComboBox x:Name="CacheBox" AutomationProperties.Name="{loc:Loc FileCacheMode}" SelectionChanged="Cache_Changed" Margin="0,0,0,8"/>
-                        <TextBlock Text="{loc:Loc CacheDirectory}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4"/>
-                        <TextBox x:Name="CachePathBox" IsReadOnly="True" Margin="0,0,0,8" AutomationProperties.Name="{loc:Loc CacheFolder}"/>
-                        <TextBlock Text="{loc:Loc CacheLimits}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4"/>
-                        <WrapPanel x:Name="CacheLimitsPanel" Margin="0,0,0,8"><TextBox x:Name="CacheSizeBox" AutomationProperties.Name="{loc:Loc CacheLimitInGib}" Width="60"/><TextBlock Text="{loc:Loc Gib}" VerticalAlignment="Center"/><TextBox x:Name="CacheAgeBox" AutomationProperties.Name="{loc:Loc CacheAgeInHours}" Width="60"/><TextBlock Text="{loc:Loc Hours}" VerticalAlignment="Center"/></WrapPanel>
-                        <TextBlock x:Name="CacheHelp" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12"/>
                         <CheckBox x:Name="NetworkModeBox" Content="{loc:Loc ShowAsNetworkDriveInExplorerUncPath}" Margin="0,0,0,8"/>
                         <CheckBox x:Name="ReadOnlyBox" Content="{loc:Loc ReadOnlyWriteProtection}" Margin="0,0,0,8"/>
-                        <CheckBox x:Name="AutoConnectBox" Content="{loc:Loc ConnectAtAppStartup}" Margin="0,0,0,8"/>
                         <CheckBox x:Name="ReconnectBox" Content="{loc:Loc ReconnectOnConnectionLoss}" Margin="0,0,0,8"/>
                     </StackPanel>
                 </Expander>

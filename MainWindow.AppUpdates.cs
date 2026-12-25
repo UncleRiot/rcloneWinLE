@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using RcloneWinLE.Core;
+using RcloneWinLE.Services;
 
 namespace RcloneWinLE;
 
@@ -9,38 +10,14 @@ public partial class MainWindow
     private AppRelease? _appRelease;
     private bool _appUpdateChecking, _appUpdateChecked, _appUpdateFailed, _appUpdateNoticePending;
 
-    // ANCHOR APP_UPDATE_PREFERENCE: persist only this flag; wizard and archive use the same AppSettings.
-    private async void AppAutoUpdate_Click(object sender, RoutedEventArgs e)
-    {
-        if (_loadingSettingsControls || !_initialized || _store is null || _vm.IsBusy) return;
-        try
-        {
-            var next = SettingsStore.Deserialize(SettingsStore.Serialize(_settings));
-            next.AutoCheckForUpdates = AppAutoUpdateBox.IsChecked == true;
-            _store.Save(next);
-            _paths.BindCacheRoot(next);
-            _settings = next;
-            _vm.Status = L.Text("SettingsSaved");
-        }
-        catch (Exception ex)
-        {
-            AppAutoUpdateBox.IsChecked = _settings.AutoCheckForUpdates;
-            AppDialogs.Show(this, ex.Message, L.Text("Rclonewinle"), MessageBoxButton.OK, MessageBoxImage.Error);
-            return;
-        }
-        if (!_settings.AutoCheckForUpdates)
-        {
-            _appUpdateNoticePending = false;
-            _appUpdateChecked = false;
-            _appRelease = null;
-        }
-        RefreshAppUpdatePresentation();
-        if (_settings.AutoCheckForUpdates) await CheckAppUpdateAsync(automatic: true, notify: false);
-    }
-
     // ANCHOR ABOUT_LAYOUT: only react to the settings tab selection, not routed child selections.
     private async void SettingsSections_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (_initialized && ReferenceEquals(e.OriginalSource, SettingsSections) && e.AddedItems.Contains(ComponentsTab))
+        {
+            _vm.WinFsp = WindowsIntegration.WinFspVersion();
+            RefreshComponentButtons();
+        }
         if (!_initialized || !ReferenceEquals(e.OriginalSource, SettingsSections) ||
             !e.AddedItems.Contains(AboutTab) || _vm.IsBusy || !_settings.AutoCheckForUpdates) return;
         await CheckAppUpdateAsync(automatic: true, notify: false);
@@ -83,7 +60,6 @@ public partial class MainWindow
 
     private void RefreshAppUpdatePresentation()
     {
-        AppAutoUpdateBox.IsChecked = _settings.AutoCheckForUpdates;
         AppCheckUpdateButton.IsEnabled = !_appUpdateChecking;
         AppReleaseButton.Visibility = !_appUpdateChecking && _appRelease?.IsNewer == true ? Visibility.Visible : Visibility.Collapsed;
         AppUpdateText.Text = _appUpdateChecking ? L.Text("AppUpdateChecking") :

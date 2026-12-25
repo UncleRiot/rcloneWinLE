@@ -77,6 +77,8 @@ public sealed class MainViewModel : ObservableObject
     public string WinFsp { get => _winFsp; set => Set(ref _winFsp, value); }
     private string _configProtection = "";
     public string ConfigProtection { get => _configProtection; set => Set(ref _configProtection, value); }
+    private bool _configUnprotected;
+    public bool ConfigUnprotected { get => _configUnprotected; set => Set(ref _configUnprotected, value); }
     private string _updateStatus = L.Text("UpdatesAreCheckedOnlyOnRequest");
     public string UpdateStatus { get => _updateStatus; set => Set(ref _updateStatus, value); }
     public string AppVersion => AppIdentity.CurrentVersion.ToString(4);

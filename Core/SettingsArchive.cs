@@ -9,6 +9,11 @@ namespace RcloneWinLE.Core;
 // may accompany the settings as validated JSON. No engine binaries, caches or logs.
 public sealed record PortableSettings(AppSettings Settings, byte[]? Config, byte[]? Key, byte[]? ThemePreset = null) : IDisposable
 {
+    // Imported themes other than the selected one, keyed by theme ID.
+    public IReadOnlyDictionary<string, byte[]> OtherThemes { get; init; } = new Dictionary<string, byte[]>();
+
+    public byte[]? TransferLog { get; init; }
+
     public void Dispose()
     {
         if (Config is not null) CryptographicOperations.ZeroMemory(Config);
@@ -22,6 +27,9 @@ public static class SettingsArchive
     private const string ConfigName = "rclone.conf";
     private const string KeyName = "config.key";
     private const string ThemeName = "theme.json";
+    private const string ThemePrefix = "themes/";
+    private const string LogName = RcloneWinLE.Core.TransferLog.FileName;
+    public const int MaxOtherThemes = 40;
     private const int MaxEntry = 8 * 1024 * 1024;
     private const int MaxArchive = 25 * 1024 * 1024;
 
@@ -33,6 +41,8 @@ public static class SettingsArchive
             (data.Config is not null && string.IsNullOrEmpty(password)))
             throw new InvalidDataException(L.Text("ArchiveCredentialsRequirePassword"));
         ValidateTheme(data.Settings, data.ThemePreset);
+        if (data.OtherThemes.Count > MaxOtherThemes) throw new InvalidDataException(L.Text("ArchiveInvalid"));
+        foreach (var theme in data.OtherThemes) ValidateOtherTheme(theme.Key, theme.Value);
         var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -55,6 +65,8 @@ public static class SettingsArchive
                     Add(KeyName, data.Key);
                 }
                 if (data.ThemePreset is not null) Add(ThemeName, data.ThemePreset);
+                foreach (var theme in data.OtherThemes) Add(ThemePrefix + theme.Key + ".json", theme.Value);
+                if (data.TransferLog is not null) Add(LogName, data.TransferLog);
                 zip.Finish();
             }
             File.Move(temporary, destination, overwrite: true);
@@ -78,6 +90,23 @@ public static class SettingsArchive
         }
     }
 
+    private static void ValidateOtherTheme(string id, byte[] data)
+    {
+        try
+        {
+            if (!ThemeCatalog.IsValidId(id) || data.Length > ThemeCatalog.MaxFileBytes) throw new InvalidDataException();
+            _ = ThemeDefinition.Parse(data, id);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException or ArgumentException)
+        {
+            throw new InvalidDataException(L.Text("VisualThemeInvalid"), ex);
+        }
+    }
+
+    private static string? OtherThemeId(string entryName) =>
+        entryName.StartsWith(ThemePrefix, StringComparison.Ordinal) && entryName.EndsWith(".json", StringComparison.Ordinal) &&
+        ThemeCatalog.IsValidId(entryName[ThemePrefix.Length..^5]) ? entryName[ThemePrefix.Length..^5] : null;
+
     public static PortableSettings Read(string source, string? password)
     {
         using var file = File.OpenRead(source);
@@ -88,10 +117,11 @@ public static class SettingsArchive
         HashSet<string> names = new(StringComparer.Ordinal);
         try
         {
-            if (zip.Count is < 1 or > 4) throw new InvalidDataException(L.Text("ArchiveInvalid"));
+            if (zip.Count is < 1 or > 5 + MaxOtherThemes) throw new InvalidDataException(L.Text("ArchiveInvalid"));
             foreach (ZipEntry entry in zip)
             {
-                if (!entry.IsFile || entry.Name is not (SettingsName or ConfigName or KeyName or ThemeName) ||
+                if (!entry.IsFile || (entry.Name is not (SettingsName or ConfigName or KeyName or ThemeName or LogName) &&
+                    OtherThemeId(entry.Name) is null) ||
                     !names.Add(entry.Name) || entry.Size < 0 || entry.Size > MaxEntry ||
                     (entry.IsCrypted && entry.AESKeySize != 256) ||
                     ((entry.Name is ConfigName or KeyName) && !entry.IsCrypted) ||
@@ -125,8 +155,17 @@ public static class SettingsArchive
             var appSettings = SettingsStore.Deserialize(settings);
             byte[]? theme = entries.GetValueOrDefault(ThemeName);
             ValidateTheme(appSettings, theme);
-            var result = new PortableSettings(appSettings, entries.GetValueOrDefault(ConfigName), entries.GetValueOrDefault(KeyName), theme);
-            entries.Remove(ConfigName); entries.Remove(KeyName); entries.Remove(ThemeName);
+            Dictionary<string, byte[]> others = new(StringComparer.OrdinalIgnoreCase);
+            foreach (string name in entries.Keys.ToArray())
+            {
+                if (OtherThemeId(name) is not string id) continue;
+                ValidateOtherTheme(id, entries[name]);
+                others.Add(id, entries[name]);
+                entries.Remove(name);
+            }
+            var result = new PortableSettings(appSettings, entries.GetValueOrDefault(ConfigName), entries.GetValueOrDefault(KeyName), theme)
+            { OtherThemes = others, TransferLog = entries.GetValueOrDefault(LogName) };
+            entries.Remove(ConfigName); entries.Remove(KeyName); entries.Remove(ThemeName); entries.Remove(LogName);
             return result;
         }
         catch (ZipException) { throw new InvalidDataException(L.Text("ArchivePasswordOrInvalid")); }

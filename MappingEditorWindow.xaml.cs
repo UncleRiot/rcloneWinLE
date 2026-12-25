@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using RcloneWinLE.Core;
@@ -27,22 +26,16 @@ public partial class MappingEditorWindow : Window
         LetterBox.SelectedItem = mapping.DriveLetter;
         CryptBox.IsChecked = remotes.FirstOrDefault(x => x.Name == mapping.RemoteName)?.IsCrypt == true;
         RemotePathBox.Text = mapping.RemotePath;
-        CacheBox.ItemsSource = new[] { L.Text("Off"), L.Text("Minimal"), L.Text("Writes"), L.Text("Full") };
-        CacheBox.SelectedIndex = (int)mapping.CacheMode;
-        CachePathBox.Text = mapping.EffectiveCacheDirectory;
-        CachePathBox.ToolTip = L.Text(string.IsNullOrWhiteSpace(mapping.LegacyCacheDirectory) ? "CacheCentralPathHint" : "CacheRecoveryHint");
-        CacheSizeBox.Text = mapping.CacheMaxSizeGiB.ToString(CultureInfo.InvariantCulture);
-        CacheAgeBox.Text = mapping.CacheMaxAgeHours.ToString(CultureInfo.InvariantCulture);
         NetworkModeBox.IsChecked = mapping.NetworkMode;
         ReadOnlyBox.IsChecked = mapping.ReadOnly; AutoConnectBox.IsChecked = mapping.AutoConnect; ReconnectBox.IsChecked = mapping.AutoReconnect;
         _initialized = true;
-        FillRemotes(mapping.RemoteName); UpdateCache();
+        FillRemotes(mapping.RemoteName);
         if (viewOnly)
         {
             MappingModeHint.Text = L.Text("MappingConnectedReadOnly");
             AdvancedSettings.IsExpanded = true;
             // Disable editable controls, not their Expander or ScrollViewer.
-            foreach (var field in new System.Windows.Controls.Control[] { NameBox, LetterBox, CryptBox, RemoteBox, RemotePathBox, CacheBox, CacheSizeBox, CacheAgeBox, NetworkModeBox, ReadOnlyBox, AutoConnectBox, ReconnectBox })
+            foreach (var field in new System.Windows.Controls.Control[] { NameBox, LetterBox, CryptBox, RemoteBox, RemotePathBox, NetworkModeBox, ReadOnlyBox, AutoConnectBox, ReconnectBox })
                 field.IsEnabled = false;
             RemotePathPanel.IsEnabled = false;
             SaveButton.Visibility = Visibility.Collapsed;
@@ -71,16 +64,6 @@ public partial class MappingEditorWindow : Window
         if (RemoteBox.SelectedItem is RemoteInfo remote)
             TargetText.Text = remote.IsCrypt ? L.Text("CryptDestinationNtheSelectedFolderIsDisplayedDecrypted", remote.Target) : L.Text("LeaveEmptyToMountTheRootOfThis");
     }
-    private void Cache_Changed(object sender, SelectionChangedEventArgs e) { if (_initialized) UpdateCache(); }
-    private void UpdateCache()
-    {
-        bool enabled = CacheBox.SelectedIndex > 0;
-        CacheLimitsPanel.IsEnabled = enabled;
-        CacheHelp.Text = enabled
-            ? L.Text("OnedriveRcloneRecommendsWritesOrFullRatherThan")
-            : L.Text("NoLocalVfsFileCacheMemoryAndMetadata");
-    }
-
     private void Root_Click(object sender, RoutedEventArgs e) => RemotePathBox.Clear();
 
     private void BrowseRemote_Click(object sender, RoutedEventArgs e)
@@ -97,28 +80,9 @@ public partial class MappingEditorWindow : Window
         mapping.Name = NameBox.Text.Trim(); mapping.DriveLetter = (LetterBox.SelectedItem as string ?? "").ToUpperInvariant();
         mapping.RemoteName = (RemoteBox.SelectedItem as RemoteInfo)?.Name ?? "";
         mapping.RemotePath = DriveMapping.NormalizeRemotePath(RemotePathBox.Text.Trim());
-        mapping.CacheMode = (VfsCacheMode)CacheBox.SelectedIndex;
         mapping.NetworkMode = NetworkModeBox.IsChecked == true;
         mapping.ReadOnly = ReadOnlyBox.IsChecked == true; mapping.AutoConnect = AutoConnectBox.IsChecked == true; mapping.AutoReconnect = ReconnectBox.IsChecked == true;
-        if (mapping.CacheMode != VfsCacheMode.Off)
-        {
-            if (!int.TryParse(CacheSizeBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int size) ||
-                !int.TryParse(CacheAgeBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int age))
-            { ErrorText.Text = L.Text("CacheSizeAndAgeMustBeIntegers"); return; }
-            mapping.CacheMaxSizeGiB = size; mapping.CacheMaxAgeHours = age;
-        }
         List<string> errors = [.. MappingValidation.Validate(mapping, _mappings, _remotes)];
-        if (mapping.CacheMode != VfsCacheMode.Off && Path.IsPathFullyQualified(mapping.CacheDirectory))
-        {
-            try
-            {
-                string? root = Path.GetPathRoot(mapping.CacheDirectory);
-                if (root is null || new DriveInfo(root).DriveType != DriveType.Fixed)
-                    errors.Add(L.Text("TheCacheRequiresALocalFixedDisk"));
-            }
-            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
-            { errors.Add(L.Text("TheLocalCacheDiskCouldNotBeChecked")); }
-        }
         if (DriveInfo.GetDrives().Any(x => x.Name.StartsWith(mapping.MountPoint, StringComparison.OrdinalIgnoreCase)))
             errors.Add(L.Text("TheDriveLetterIsAlreadyUsedByWindows"));
         if (errors.Count > 0) { ErrorText.Text = string.Join(Environment.NewLine, errors); return; }

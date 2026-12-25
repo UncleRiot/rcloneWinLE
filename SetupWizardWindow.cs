@@ -318,7 +318,7 @@ public sealed class SetupWizardWindow : Window
             // ANCHOR WIZARD_ENGINE_PREPARATION: only the private engine manager changes here;
             // active mounts are checked at commit, not while preparing an engine.
             var actions = Actions();
-            string bundled = Path.Combine(_paths.Root, "Engine", "rclone.exe");
+            string bundled = Path.Combine(AppContext.BaseDirectory, "Engine", "rclone.exe");
             if (File.Exists(bundled))
                 AddAction(actions, "WizardUseBundledEngine", async (_, _) => await RunAsync(async () =>
                 {
@@ -409,7 +409,7 @@ public sealed class SetupWizardWindow : Window
         {
             if ((list.SelectedItem as ListBoxItem)?.Tag is RemoteInfo { IsCrypt: true } selected)
             {
-                if (editable) await AccountDialogAsync(() => new CryptOptionsWindow(_remotes, _secrets, selected.Name) { Owner = this }.ShowDialog() == true);
+                if (editable) await AccountDialogAsync(() => new CryptOptionsWindow(_remotes, _secrets, selected.Name, () => true) { Owner = this }.ShowDialog() == true);
                 else await RunAsync(async () =>
                 {
                     var options = await _remotes.GetCryptOptionsAsync(selected.Name, WorkToken);
@@ -492,13 +492,12 @@ public sealed class SetupWizardWindow : Window
         {
             var remote = _remoteList.FirstOrDefault(x => MappingValidation.IsOneDrive(x, _remoteList));
             if (remote is null) { _status.Text = L.Text("SignInToOnedriveOrImportAnExisting"); return; }
-            var letter = Enumerable.Range('D', 23).Select(x => ((char)x).ToString()).FirstOrDefault(x =>
-                !Draft.Mappings.Any(m => m.DriveLetter.Equals(x, StringComparison.OrdinalIgnoreCase)) &&
-                !DriveInfo.GetDrives().Any(d => d.Name.StartsWith(x + ":", StringComparison.OrdinalIgnoreCase))) ?? "O";
+            var letter = DriveLetters.FirstFree(Draft.Mappings);
             try
             {
                 var mapping = new DriveMapping { DriveLetter = letter, RemoteName = remote.Name, CentralCacheDirectory = _paths.ResolveCacheDirectory(Draft.DefaultCacheDirectory) };
                 _paths.BindCacheRoot(Draft);
+                Draft.ApplyCachePolicy(mapping);
                 var dialog = new MappingEditorWindow(mapping, Draft.Mappings, _remoteList, _remotes) { Owner = this };
                 if (dialog.ShowDialog() == true && dialog.Result is { } result) { Draft.Mappings.Add(result); Render(); }
             }
@@ -537,7 +536,7 @@ public sealed class SetupWizardWindow : Window
         foreach (var m in Draft.Mappings)
         {
             Paragraph("WizardMappingLine", m.MountPoint, m.Name, m.RemoteSource);
-            Paragraph("WizardMappingDetails", L.Text(m.CacheMode.ToString()), m.CacheDirectory, m.CacheMaxSizeGiB, m.CacheMaxAgeHours,
+            Paragraph("WizardMappingDetails", L.Text(m.CacheMode.ToString()), m.CacheDirectory, m.CacheMaxSizeGiB < 0 ? "∞" : m.CacheMaxSizeGiB, m.CacheMaxAgeHours,
                 YesNo(m.NetworkMode), YesNo(m.ReadOnly), YesNo(m.AutoConnect), YesNo(m.AutoReconnect));
         }
         if (_hasActiveMounts() && (_initial || HasChanges)) Paragraph("WizardActiveReview");

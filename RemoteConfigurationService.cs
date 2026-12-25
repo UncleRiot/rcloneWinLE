@@ -363,8 +363,8 @@ public sealed class RemoteConfigurationService
         if (!File.Exists(sourcePath)) throw new FileNotFoundException(L.Text("TheConfigurationFileWasNotFound"));
         if (new FileInfo(sourcePath).Length > 8 * 1024 * 1024)
             throw new InvalidDataException(L.Text("TheConfigurationFileIsUnusuallyLargeOver8"));
-        await _configGate.WaitAsync(cancellationToken);
         var directory = Path.GetDirectoryName(_configPath) ?? throw new InvalidOperationException(L.Text("InvalidConfigurationPath"));
+        await _configGate.WaitAsync(cancellationToken);
         var staging = Path.Combine(directory, $"import-{Guid.NewGuid():N}.conf");
         try
         {

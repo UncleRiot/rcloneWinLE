@@ -1,3 +1,5 @@
+using RcloneWinLE.Services;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using RcloneWinLE.Core;
@@ -6,7 +8,7 @@ namespace RcloneWinLE;
 
 public partial class MainWindow
 {
-    private enum StartupChoice { Cancel, Create, Restore, DownloadEngine, ImportEngine }
+    private enum StartupChoice { Cancel, Create, Restore, DownloadEngine, ImportEngine, BundledEngine, InstallWinFsp, OpenWinFspPage }
 
     // ANCHOR FIRST_START_RECOVERY: only the automatic first start offers ZIP restore.
     // Cancellation or failed recovery does not create settings or enter the regular wizard.
@@ -52,7 +54,11 @@ public partial class MainWindow
             }
         }
         string bundled = Path.Combine(AppContext.BaseDirectory, "Engine", "rclone.exe");
-        if (File.Exists(bundled))
+        // Never install silently: every source is offered, the bundled one as recommended.
+        List<(StartupChoice, string)> sources = [(StartupChoice.DownloadEngine, "WizardDownloadRclone"), (StartupChoice.ImportEngine, "ImportEngineFile")];
+        if (File.Exists(bundled)) sources.Insert(0, (StartupChoice.BundledEngine, "RestoreUseBundledEngine"));
+        var choice = ChooseStartupAction("WizardRcloneComponent", "FirstRunEngineRequired", sources.ToArray());
+        if (choice == StartupChoice.BundledEngine)
         {
             try
             {
@@ -65,9 +71,7 @@ public partial class MainWindow
                 AppDialogs.Show(this, ex.Message, L.Text("WizardRcloneComponent"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
-        var choice = ChooseStartupAction("WizardRcloneComponent", "FirstRunEngineRequired",
-            (StartupChoice.DownloadEngine, "WizardDownloadRclone"), (StartupChoice.ImportEngine, "ImportEngineFile"));
-        if (choice == StartupChoice.DownloadEngine)
+        else if (choice == StartupChoice.DownloadEngine)
             await _engine.DownloadOfficialAsync(progress: EngineProgress(), cancellationToken: ct);
         else if (choice == StartupChoice.ImportEngine)
         {
@@ -77,6 +81,34 @@ public partial class MainWindow
         }
         else return false;
         return true;
+    }
+
+    // ANCHOR WINFSP_RESTORE_PROMPT: the restored drives need WinFsp. Ask, recommend, never install silently.
+    private async Task OfferWinFspAfterRestoreAsync(CancellationToken ct)
+    {
+        if (WindowsIntegration.FindWinFspVersion() is not null) return;
+        var choice = ChooseStartupAction("Winfsp", "RestoreWinFspMissing",
+            (StartupChoice.InstallWinFsp, "RestoreInstallWinFsp"), (StartupChoice.OpenWinFspPage, "WizardOpenWinFspDownload"));
+        if (choice == StartupChoice.Cancel) return;
+        string? installer = null;
+        try
+        {
+            if (choice == StartupChoice.OpenWinFspPage) { WindowsIntegration.OpenUrl(WindowsIntegration.WinFspReleasePage); return; }
+            installer = await WindowsIntegration.DownloadWinFspInstallerAsync(_paths.ConfigDirectory, ct);
+            await WindowsIntegration.RunWinFspInstallerAsync(installer, ct);
+            AppDialogs.Show(this, L.Text(WindowsIntegration.FindWinFspVersion() is null ? "WinFspInstallFailed" : "WinFspInstalled"),
+                L.Text("Winfsp"), MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        // A declined UAC prompt or a failed download never undoes the restore.
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or
+            InvalidDataException or InvalidOperationException or System.Net.Http.HttpRequestException or System.Text.Json.JsonException)
+        {
+            AppDialogs.Show(this, ex.Message, L.Text("Winfsp"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            if (installer is not null) try { File.Delete(installer); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
     }
 
     private StartupChoice ChooseStartupAction(string titleKey, string promptKey,

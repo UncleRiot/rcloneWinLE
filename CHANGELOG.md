@@ -1,6 +1,145 @@
 # Changelog
 
+## 0.7.21.0
+
+- Transfer log: files moved on the cloud storage are listed as "Moved", with old and new path.
+- Live view and tray window: show that files are being moved, and how many in the last minute.
+
+## 0.7.20.2
+
+- Fixed the error message "Cannot access a disposed object: Icon" when exiting from the tray.
+
+## 0.7.20.1
+
+- Tray: check mark, cross and arrows are smaller and stay inside the cloud.
+
+## 0.7.20.0
+
+- Tray: blinking red arrow up while uploading, blinking green arrow down while downloading, instead of the small blue badge. The white arrow of the app icon no longer appears in the tray.
+- Tray: check mark, cross and arrows use the whole icon area with thinner strokes.
+
+## 0.7.19.1
+
+- Removed the unneeded GlueDock and EasyVersionBackup license files from licenses/.
+
+## 0.7.19.0
+
+- Disconnecting and exiting name the number of files not uploaded yet.
+- Windows sign-out, restart or shutdown is held back while uploads are waiting.
+
+## 0.7.18.0
+
+- After copying the app to another folder, it asks whether Windows autostart should point to this copy.
+- Builds started from the source folder or the debugger never change the autostart entry.
+- Accounts: "Review Crypt" is right-aligned.
+
+## 0.7.17.0
+
+- Accounts: a OneDrive profile shows "Signed in"; "Sign in again" appears as a button only after an expired sign-in was detected while connecting, and is otherwise in the row menu.
+- An expired sign-in stops the automatic reconnect attempts.
+
+## 0.7.16.0
+
+- Accounts is built like the Drives view: one row per profile with icon, name, details and action.
+
+## 0.7.15.1
+
+- Every list and table uses the rows of the Drives view from one shared style; no more white rows.
+
+## 0.7.15.0
+
+- Settings → Folders: "Change" now moves the data folder (originals are removed after a complete copy), also with `--data`.
+- Tables redrawn: no more white rows, only a subtle selection, vertically centred text.
+- The Security page is gone; the encryption state is shown under Accounts.
+- Components offers buttons only when there is something to do; the rest is under Advanced.
+- Crypt settings can be viewed while drives are connected; disconnecting is only needed to save.
+- A cancelled action no longer leaves its progress text in the status bar.
+
+## 0.7.14.1
+
+- Tray icon: larger cloud using the full icon width, smaller check, cross and dot.
+
+## 0.7.14.0
+
+- New optional download cache (on by default, existing drives switch on the next connection): opened files stay local. Uploads are always buffered. Without it, uploaded copies are removed soon after the upload.
+- The cache settings moved from their own page into a dialog under Settings → Folders; an empty size means unlimited (versions before 0.7.14 reject such settings).
+- Folders page lists where settings, accounts, engine, logs and themes are stored.
+- Tray icon: blinking green dot while mounting, green check when idle, red cross on failure.
+- Windows notification while drives are being connected, can be switched off under General.
+- Translucent tables with rounded corners; the selected account row is readable.
+
+## 0.7.13.1
+
+- `--data` accepts a quoted folder that ends in a backslash.
+
+## 0.7.13.0
+
+- New page Settings → Folders: data folder, cache folder and backup folder in one place; the Diagnostics page moved there.
+- The data folder can be moved (kept in `data-root.txt` beside the executable, effective after restart).
+- Restoring a backup asks what to do with folders on drives that do not exist.
+- Creating a backup warns when files may not have been uploaded yet.
+
+## 0.7.12.0
+
+- New start parameter `--data <folder>` for development builds: uses the data of an existing installation. The folder must already contain `Settings/settings.json`. Settings, configuration and DPAPI key are backed up on every such start (five kept), and Windows autostart is left unchanged.
+
+## 0.7.11.0
+
+- The file cache mode is no longer selectable: every drive buffers uploads ("Writes"), so they resume after an interruption. Existing drives switch automatically on the next connection.
+
+## 0.7.10.0
+
+- The file cache is configured once under Settings → Cache for all drives (folder, mode, size, age). New setups default to "Writes", so interrupted uploads resume. Existing drives keep their values until a mode is chosen and applied.
+- "Connect at app startup" moved out of the advanced drive settings.
+
+## 0.7.9.0
+
+- The Live tab and the tray window show the open uploads with their size and an estimated total time left.
+
+## 0.7.8.0
+
+- New application icon (cloud with arrow). The blinking tray animation is replaced by still badges for upload, download and errors.
+
+## 0.7.7.3
+
+- Simpler navigation: the cache folder is part of General; Diagnostics and Debug moved to Tools.
+
+## 0.7.7.2
+
+- Cleanup: removed the unused copy of the language files and unused binaries from the repository root; merged duplicated code; a failed configuration import can no longer block later ones.
+
+## 0.7.7.1
+
+- Tools: new Logs section with date and time, direction, account and cloud path of completed transfers; can be cleared.
+- Backups include the transfer log; restoring merges it. Backups made with this version cannot be restored by older versions once the log has entries.
+
+## 0.7.7.0
+
+- New Live tab: the current transfers of the tray window with more room in the main window.
+
+## 0.7.6.2
+
+- Restoring a backup asks before an rclone engine is used or downloaded and recommends one.
+- If WinFsp is missing after a restore, the app offers to download (checksum verified) and install it with administrator rights.
+
 ## Unreleased
+
+## 0.7.6.1
+
+- The Tools page shows the visual theme through its background like the other pages.
+
+## 0.7.6.0
+
+- Window height raised so that all settings sections stay visible above the action bar.
+- New Tools tab with Backup: always complete (settings, drives, accounts and keys, imported themes), password mandatory, written to the chosen backup folder, the 3 newest kept, optional reminder after every n-th start. Backup and restore moved there from Settings; the backup folder moved there from Storage.
+- One shared Apply and Discard bar for Settings and Tools. The confirmation names the changed areas; leaving with unapplied changes asks whether to apply or discard them.
+- Archives from this version cannot be restored by older versions when they contain additional themes. Older archives remain restorable.
+
+## 0.7.5.22
+
+- Settings take effect only after Apply and a confirmation; Discard restores the saved values. The action bar on the General page stays visible, so a visual theme preview is no longer mistaken for a saved selection.
+- Report an unavailable settings store with its own message instead of an archive error.
+- Remove unused language entries and replace the obsolete publish script call in the README.
 
 ## 0.7.5.20
 

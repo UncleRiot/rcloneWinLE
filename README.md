@@ -37,7 +37,7 @@ The project is in development. See `docs/VALIDATION.md` for historical build/tes
 - Create OneDrive accounts using Rclone's original configuration state machine. Sign in through the system browser and complete account and drive selection in WPF.
 - Create Crypt profiles with a dedicated OneDrive target folder, password, optional salt and filename/directory-name options. Nonempty targets are rejected for new Crypt setups; import the original configuration for existing encrypted data.
 - Browse cloud folders or enter paths manually.
-- Optional VFS file cache: Off, Minimal, Writes or Full. Off is the default. When enabled, configure size and retention. All mappings inherit the central cache folder; each mapping ID has its own subdirectory. Existing recovery paths remain until an offline migration is proven safe.
+- File cache: uploads are always buffered; a download cache is optional and on by default. Size and retention are set under Settings → Folders → Cache settings. All mappings inherit the central cache folder; each mapping ID has its own subdirectory. Existing recovery paths remain until an offline migration is proven safe.
 - Read-only mode, per-mapping automatic connection, bounded reconnection after an Rclone process exits, Windows startup and system tray operation.
 - Per-mount diagnostic logs and version information for the app, active engine, WinFsp, .NET and process architecture.
 - Independent engine updates, import of another Rclone executable and rollback to the previous engine, separate from account configuration, cache and app.
@@ -77,7 +77,7 @@ Application data is stored beside `rcloneWinLE.exe`. The program directory must 
 
 On interactive first startup, choose new setup or ZIP recovery. The wizard runs for new setup and can also be opened from Settings at any time. Its six pages cover General, Engine/WinFsp, Accounts/Crypt, Storage locations, Drives and Completion. Existing values are prefilled. The local configuration draft and any newly prepared engine remain separate until confirmation; reviewing without saving does not write settings. Microsoft sign-in and creating a Crypt target can have external effects that cannot be undone by discarding the local draft. Configuration changes require disconnected drives; review is possible while drives are connected.
 
-Legacy paths with dirty or unverified cache metadata remain recovery paths. After uploads finish, disconnect all drives and save Storage settings again. Clean offline cache migration retains the original files and never overwrites a conflicting dirty destination. Cache modes and limits remain per drive. The Storage page shows actual VFS paths when RC can verify them. Backups are stored in private subdirectories of the selected backup location (Windows ACL support required). The default cache and backup paths are included in settings exports. Moving the application directory to another user or computer does not make the DPAPI key portable; use the password-protected export with credentials instead.
+Legacy paths with dirty or unverified cache metadata remain recovery paths. After uploads finish, disconnect all drives and apply the cache setting under Settings → Folders again. Clean offline cache migration retains the original files and never overwrites a conflicting dirty destination. Cache modes and limits remain per drive. Settings → General shows actual VFS paths when RC can verify them. Backups are stored in private subdirectories of the selected backup location (Windows ACL support required). The default cache and backup paths are included in settings exports. Moving the application directory to another user or computer does not make the DPAPI key portable; use a backup from Tools → Backup instead.
 
 Data directories have restricted user permissions. The configuration key is not stored in a plaintext file or passed in command-line text. The app does not log configuration output or passwords. Rclone mount logs may contain filenames and directory names.
 
@@ -105,7 +105,7 @@ dotnet run --project Tests/rcloneWinLE.Checks.csproj -c Release
 # Additional real Rclone configuration checks, without a cloud account:
 dotnet run --project Tests/rcloneWinLE.Checks.csproj -c Release -- --rclone C:\Tools\rclone.exe
 # Publish the Windows x64 application:
-.\scripts\publish.ps1 -RcloneEngine C:\Tools\rclone.exe
+dotnet publish rcloneWinLE.csproj -c Release -p:PublishProfile=FolderProfile
 ```
 
 Alternatively, open `rcloneWinLE.slnx` in a Visual Studio version that supports .NET 10. `rcloneWinLE.csproj` in the project root is the startup project. If a bootstrap engine was not copied into a custom build, download or import the engine under **Settings → Components**.
@@ -134,10 +134,13 @@ For an existing Linux configuration, the settings must match exactly, for exampl
 
 ## User interface
 
-- **First startup:** New setup or restore a backup. ZIP import supports optional credentials and an export password. If the engine is missing, Rclone can be configured for recovery. Successful import does not require the regular wizard. Missing components are shown under Components. The regular wizard does not include ZIP import; it remains available under Security & backup.
+- **First startup:** New setup or restore a backup. Restore accepts the backup ZIP and its password. If the engine is missing, Rclone can be configured for recovery. Successful import does not require the regular wizard. Missing components are shown under Components. The regular wizard does not include ZIP import; it remains available under Security & backup.
 - **Drives:** Connect, disconnect or open a drive in Explorer directly from its row. Edit, test and remove are in the three-dot menu. Colored drive/status icons and a lock indicate connection and Crypt status.
 - **Accounts:** Sign in to a new OneDrive account or import an existing `rclone.conf`. Reauthorization or Crypt review is available directly in the relevant profile row.
-- **Settings:** General, Storage locations, Security & backup, Components, Diagnostics, Setup wizard and About rcloneWinLE.
+- **Live:** current transfers, the same view as the tray window with more room.
+- **Tools:** Backup (create, restore, reminder) and Logs (completed transfers: date and time, direction, account and cloud path) and Debug.
+- **Folders:** Settings → Folders holds the data folder (settings, configuration, engines, logs, themes), the cache folder and the backup folder.
+- **Settings:** General (including the cache folder), Security, Components, Setup wizard and About rcloneWinLE.
 - **Appearance:** Auto (Windows), Light or Dark under Settings → General. Changes apply immediately; in the wizard they are previewed until confirmation. The selection is backed up with other settings.
 - **Drive setup:** Name, letter and account/profile first. Root clears the cloud folder field to use the entire OneDrive or Crypt profile. Cache, automatic connection, network display and read-only mode are under Advanced settings.
 - The UI redesign preserves the mapping data model, encryption parameters, stored settings and engine control.
@@ -149,16 +152,24 @@ Historical packaging note: the earlier bundled executable under `app/` predates 
 - Application-owned dialogs use the selected WPF theme (Light, Dark or Auto) and centralized language catalogs. Local file and folder selection uses only native Windows dialogs through AppPathPicker. Windows controls their appearance, which may differ from the forced application theme.
 - Browser, Windows UAC and installer dialogs are displayed by external processes and are not controlled by the application theme.
 
+### Data folder
+
+Settings → Folders can move the data folder. The choice is kept in `data-root.txt` beside the executable; delete that file to return to the application folder. Changing it moves the data into an empty target; cache and backups remain where they were.
+
+### Development: using an installation's data
+
+`rcloneWinLE.exe --data "X:\path\to\installation"` uses that installation's `Settings`, `config`, `engines`, `logs` and `themes`. Quit the installed app first. The last five states of settings, configuration and DPAPI key are kept in the backup folder as `rcloneWinLE-data-*`. Windows autostart is not changed. The cache has no backup: do not test with uploads pending.
+
 ### Language and portable settings
 
-- `Core/Languages/en.json` and `Core/Languages/de.json` contain centralized application strings. English is the per-key fallback. Define new keys in the English catalog first, then translate them; placeholders must match. Catalogs are embedded as Core resources. `L.Text` and `LocExtension` use the same source. Language is loaded before the WPF UI starts; language changes apply immediately and are saved automatically. Startup and behavior checkboxes also save immediately (since 0.7.3.6).
-- Settings → Security & backup: ZIP containing saved app settings and mappings (including IDs, cache/startup options and language). Optional AES-256 ZIP password; mandatory when including accounts and keys. Export works with active mounts; import requires all drives to be disconnected. An export without accounts contains no Rclone configuration or keys. Engine selection/files, cache contents, logs and backup history stay local. Review local paths when moving to another device.
+- `Core/Languages/en.json` and `Core/Languages/de.json` contain centralized application strings. English is the per-key fallback. Define new keys in the English catalog first, then translate them; placeholders must match. Catalogs are embedded as Core resources. `L.Text` and `LocExtension` use the same source. Language is loaded before the WPF UI starts; settings pages take effect only after **Apply** and its confirmation (since 0.7.5.22).
+- Tools → Backup: a password protected (AES-256) ZIP with saved settings and mappings (including IDs, cache/startup options and language), accounts including keys, and all imported themes, written to the backup folder together with the transfer log. Restoring asks before an rclone engine or WinFsp is installed. The 3 newest backups are kept; other files are never deleted. Optional reminder after a chosen number of starts (default 20); there are no automatic backups. Creating a backup works with active mounts; restoring requires all drives to be disconnected. Older settings-only archives can still be restored. Engine, cache contents, diagnostic logs and backup history stay local. Review local paths when moving to another device.
 - An import replaces app settings; Rclone configuration is replaced only if account restoration is explicitly selected. Disconnect all drives first. A configured Rclone engine is required to validate an imported account configuration. The Rclone configuration key is transported only within the AES ZIP, not as DPAPI ciphertext, and is protected again for the target user on import. The ZIP password is never passed to Rclone. On failure, the previous configuration, settings and startup registration are restored where possible; local backups are retained.
 - ZIP AES: [SharpZipLib 1.4.2 (MIT)](https://www.nuget.org/packages/SharpZipLib/1.4.2). External Rclone/Windows messages, protocol values, usernames, paths and external system-dialog captions are not part of the app language catalog.
 
 ### Visual themes (Portable Theme Toolkit)
 
-Under Settings → General, select a visual preset, preview it and Save or Cancel.
+Under Settings → General, select a visual preset, preview it and choose Apply or Discard.
 Default restores the ordinary Fluent appearance; Auto/Light/Dark continue to control native control colors and application dialogs. The toolkit backdrop is limited to the main window, with a muted background and no independent per-control animation. Native Windows file dialogs and the fixed dark caption remain unchanged.
 
 - Sixteen bundled presets, validated JSON imports under `themes/` (relative to the executable), reduced motion and 20 FPS target. Hidden, minimized and inactive windows pause animation. Windows high contrast disables the backdrop; Windows animation preference also applies.

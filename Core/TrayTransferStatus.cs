@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace RcloneWinLE.Core;
 
-public enum TransferDirection { Unknown, Upload, Download }
+public enum TransferDirection { Unknown, Upload, Download, Move }
 public enum TransferPhase { Active, Waiting, Failed, Cancelled, InactiveRead }
 public sealed record TrayTransfer(string File, TransferDirection Direction, int? Percent)
 {
@@ -31,6 +31,8 @@ public sealed record TrayTransferSnapshot(DateTimeOffset Time, IReadOnlyList<Tra
     public string? CachePath { get; init; }
     public bool Error { get; init; }
     public TransferDiagnostic? Diagnostic { get; init; }
+    public IReadOnlyList<TransferLogEntry> Completed { get; init; } = [];
+    public int RecentMoves { get; init; }
 }
 
 // ANCHOR TRAY_TRANSFER_TELEMETRY: bounded logs plus the owned RC endpoint.
@@ -162,7 +164,25 @@ public static class TrayTransferStatus
         var vfs = await vfsTask.ConfigureAwait(false);
         var queue = await queueTask.ConfigureAwait(false);
         var now = DateTimeOffset.UtcNow;
+        List<TransferLogEntry> completed = [];
+        // Ask for the history only when rclone finished something, and at most every 10 s.
+        long done = stats is { } counted ? Number(counted, "transfers") : -1;
+        if (done > 0 && done != rc.CompletedCount && now >= rc.NextCompletedAttempt)
+        {
+            rc.NextCompletedAttempt = now.AddSeconds(10);
+            if (await TryCall("core/transferred").ConfigureAwait(false) is { } finished)
+            {
+                completed = ParseCompleted(finished, mapping, rc.LastCompleted ?? start, DateTimeOffset.UtcNow);
+                if (completed.Count > 0) rc.LastCompleted = completed.Max(e => e.Time);
+                rc.CompletedCount = done;
+            }
+        }
         string path = Path.Combine(logDirectory, mapping.Id.ToString("N") + ".log");
+        DateTimeOffset movedUntil = rc.LastMoved ?? start;
+        var moves = ParseMoves(ReadMoveLines(path, movedUntil, now), mapping, start, now);
+        var moved = moves.Where(m => m.Time > movedUntil).ToList();
+        if (moved.Count > 0) rc.LastMoved = moved.Max(m => m.Time);
+        completed.AddRange(moved);
         var lines = ReadLines(path);
         (bool Read, bool Write) activity = cached && lines is not null ? ParseCacheActivity(lines, start, now) : default;
         bool rcAvailable = stats is { } && (!cached || vfs is { } && queue is { });
@@ -229,7 +249,8 @@ public static class TrayTransferStatus
         {
             RcAvailable = rcAvailable, CacheRead = activity.Read, CacheWrite = activity.Write,
             CacheTelemetryAvailable = !cached || tracing && lines is not null,
-            CachePath = actualCache, CachePathVerified = verified, Error = error,
+            CachePath = actualCache, CachePathVerified = verified, Error = error, Completed = completed,
+            RecentMoves = moves.Count(m => m.Time >= now.AddMinutes(-1)),
             Diagnostic = new TransferDiagnostic(stats is not null, rcAvailable,
                 totalBytes,
                 rc.Progress.BytesPerSecond, items.Count(i => i.Phase == TransferPhase.Active),
@@ -313,7 +334,7 @@ public static class TrayTransferStatus
             {
                 int index = items.FindIndex(i => i.FullPath == name && i.Direction == TransferDirection.Upload);
                 if (index >= 0) continue;
-                items.Add(new(FileName(name), TransferDirection.Upload, null) { FullPath = name });
+                items.Add(new(FileName(name), TransferDirection.Upload, null) { FullPath = name, Size = OptionalNumber(entry, "size") });
             }
             else
             {
@@ -321,7 +342,7 @@ public static class TrayTransferStatus
                     expiry.TryGetDouble(out double value) && double.IsFinite(value) ? (int)Math.Clamp(Math.Ceiling(value), 0, int.MaxValue) : null;
                 items.Add(new(FileName(name), TransferDirection.Upload, null)
                 {
-                    FullPath = name, Phase = TransferPhase.Waiting, QueueId = id, EligibilitySeconds = seconds
+                    FullPath = name, Phase = TransferPhase.Waiting, QueueId = id, EligibilitySeconds = seconds, Size = OptionalNumber(entry, "size")
                 });
             }
         }
@@ -350,6 +371,84 @@ public static class TrayTransferStatus
             bool cancelled = error.Equals("context canceled", StringComparison.OrdinalIgnoreCase) || error.EndsWith(": context canceled", StringComparison.OrdinalIgnoreCase);
             items.Add(new(FileName(name), Direction(item), null) { FullPath = name, Phase = cancelled ? TransferPhase.Cancelled : TransferPhase.Failed });
         }
+    }
+
+    // Successful, real transfers newer than "after". The cloud path comes from the mapping.
+    public static List<TransferLogEntry> ParseCompleted(JsonElement history, DriveMapping mapping, DateTimeOffset after, DateTimeOffset now)
+    {
+        List<TransferLogEntry> entries = [];
+        if (!history.TryGetProperty("transferred", out var transfers) || transfers.ValueKind != JsonValueKind.Array) return entries;
+        foreach (var item in transfers.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object || Flag(item, "checked") || Text(item, "error").Length != 0) continue;
+            if (Number(item, "bytes") == 0 && Number(item, "size") > 0) continue;
+            var direction = Direction(item);
+            string name = Text(item, "name");
+            if (direction == TransferDirection.Unknown || name.Length == 0 ||
+                !TryStamp(Text(item, "completed_at"), after, now, int.MaxValue, out var stamp) || stamp <= after) continue;
+            entries.Add(new(stamp, direction, mapping.RemoteName, CloudPath(mapping, name)));
+        }
+        return entries;
+    }
+
+    private static string CloudPath(DriveMapping mapping, string name)
+    {
+        string root = mapping.RemotePath.Trim('/');
+        string path = root.Length == 0 ? name : root + "/" + name;
+        return path.Length > TransferLog.MaxPathLength ? "…" + path[^(TransferLog.MaxPathLength - 1)..] : path;
+    }
+
+    // ANCHOR TRANSFER_MOVES: server-side moves move no data and never count as transfers,
+    // so only rclone's own log line (v1.76.0 fs/operations move) reports them.
+    // A folder moved as a whole in one step writes no such line.
+    private const string MovedPrefix = "Moved (server-side) to: ";
+
+    public static List<TransferLogEntry> ParseMoves(IEnumerable<string> lines, DriveMapping mapping, DateTimeOffset started, DateTimeOffset now)
+    {
+        List<TransferLogEntry> entries = [];
+        foreach (string line in lines)
+        {
+            if (!line.Contains(MovedPrefix, StringComparison.Ordinal)) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(line);
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object || !TryStamp(Text(root, "time"), started, now, int.MaxValue, out var stamp)) continue;
+                string message = Text(root, "msg"), source = Text(root, "object");
+                if (source.Length == 0 || !message.StartsWith(MovedPrefix, StringComparison.Ordinal)) continue;
+                string target = message[MovedPrefix.Length..].Trim();
+                if (target.Length == 0) continue;
+                entries.Add(new(stamp, TransferDirection.Move, mapping.RemoteName, CloudPath(mapping, source)) { Target = CloudPath(mapping, target) });
+            }
+            catch (JsonException) { }
+        }
+        return entries;
+    }
+
+    // Current log, plus the last rotated one when the current file does not reach back far enough.
+    private static IEnumerable<string> ReadMoveLines(string path, DateTimeOffset seen, DateTimeOffset now)
+    {
+        const int limit = 2 * 1024 * 1024;
+        string[] lines = ReadLines(path, limit) ?? [];
+        DateTimeOffset needed = seen < now.AddMinutes(-1) ? seen : now.AddMinutes(-1);
+        if (lines.Length > 0 && LineTime(lines[0]) is { } first && first <= needed) return lines;
+        string? rotated = null;
+        try
+        {
+            string stem = Path.GetFileNameWithoutExtension(path);
+            rotated = Directory.EnumerateFiles(Path.GetDirectoryName(path) ?? ".", stem + "-*.log")
+                .OrderByDescending(f => f, StringComparer.Ordinal).FirstOrDefault();
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return rotated is null ? lines : (ReadLines(rotated, limit) ?? []).Concat(lines);
+    }
+
+    private static DateTimeOffset? LineTime(string line)
+    {
+        var match = Regex.Match(line, "\"time\":\"([^\"]+)\"");
+        return match.Success && DateTimeOffset.TryParse(Regex.Replace(match.Groups[1].Value, @"(\.\d{7})\d+", "$1"),
+            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var time) ? time : null;
     }
 
     public static bool VerifyCachePath(string data, string metadata, string expectedRoot)

@@ -18,6 +18,7 @@ public sealed record MountStatus(Guid MappingId, MountState State, string Messag
 {
     internal MountMessage? Localization { get; init; }
     public DateTimeOffset? ProcessStartedAt { get; init; }
+    public bool SignInExpired { get; init; }
     public string DisplayMessage => Localization?.ToString() ?? Message;
 }
 
@@ -121,6 +122,25 @@ public sealed class MountService : IAsyncDisposable
             throw new InvalidOperationException(L.Text("TrayUnavailable"));
         return (rc, pid);
     }
+
+    // ANCHOR PENDING_UPLOADS: files rclone still has to write back, for one drive or all of them.
+    // A drive that does not answer counts as zero, so the ordinary warning stays in place.
+    public async Task<int> CountPendingUploadsAsync(Guid? id = null, CancellationToken ct = default)
+    {
+        int total = 0;
+        foreach (var runtime in _mounts.Values)
+        {
+            if ((id is not null && runtime.Mapping.Id != id) || runtime.Mapping.ReadOnly || runtime.Mapping.CacheMode == VfsCacheMode.Off ||
+                runtime.Host is not { } host || host.HasExited || runtime.Rc is not { } rc) continue;
+            try { total += CountQueued(await rc.CallAsync(host.ProcessId, "vfs/queue", ct: ct).ConfigureAwait(false)); }
+            catch (Exception) when (!ct.IsCancellationRequested) { }
+        }
+        return total;
+    }
+
+    public static int CountQueued(JsonElement queue) =>
+        queue.ValueKind == JsonValueKind.Object && queue.TryGetProperty("queue", out var items) &&
+        items.ValueKind == JsonValueKind.Array ? items.GetArrayLength() : 0;
 
     public string GetDisconnectWarning(Guid id)
     {
@@ -272,6 +292,12 @@ public sealed class MountService : IAsyncDisposable
                 "--config", _configPath, "--ask-password=false", "--contimeout", "15s",
                 "--timeout", "30s", "--retries", "1", "--low-level-retries", "1"],
             environment, timeout: TimeSpan.FromSeconds(45), cancellationToken: cancellationToken).ConfigureAwait(false);
+        runtime.SignInExpired = probe.ExitCode != 0 && NativeLogDiagnostic.IsSignInExpired(probe.Error);
+        if (runtime.SignInExpired)
+        {
+            runtime.Desired = false; // Retrying cannot repair a dead sign-in.
+            throw new InvalidOperationException(L.Text("OnedriveSignInExpired"));
+        }
         if (probe.ExitCode != 0)
             throw new InvalidOperationException(L.Text("TheCloudFolderCouldNotBeCheckedRclone", probe.ExitCode));
         using (var item = JsonDocument.Parse(probe.Output))
@@ -463,7 +489,7 @@ public sealed class MountService : IAsyncDisposable
     private void SetStatus(MountRuntime runtime, MountState state, MountMessage message)
     {
         var next = new MountStatus(runtime.Mapping.Id, state, message.ToString(),
-            runtime.Host?.ProcessId, runtime.LastExitCode) { Localization = message, ProcessStartedAt = runtime.Host is null ? null : runtime.StartedAt };
+            runtime.Host?.ProcessId, runtime.LastExitCode) { Localization = message, ProcessStartedAt = runtime.Host is null ? null : runtime.StartedAt, SignInExpired = runtime.SignInExpired };
         if (next == runtime.Status) return;
         runtime.Status = next;
         StatusChanged?.Invoke(this, runtime.Status);
@@ -543,6 +569,7 @@ public sealed class MountService : IAsyncDisposable
         public DateTimeOffset ConnectedAt;
         public DateTimeOffset StartedAt;
         public int? LastExitCode;
+        public bool SignInExpired;
         public MountStatus Status = new(mapping.Id, MountState.Disconnected, L.Text("Disconnected")) { Localization = MountMessage.Key("Disconnected") };
     }
 

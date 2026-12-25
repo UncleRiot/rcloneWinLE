@@ -58,7 +58,7 @@ public partial class MainWindow
             RemoveVisualBackdrop();
             _vm.Status = L.Text("VisualThemeInvalid");
         }
-        finally { _loadingSettingsControls = previousGuard; UpdateVisualThemeButtons(); }
+        finally { _loadingSettingsControls = previousGuard; UpdateApplyBar(); }
     }
 
     private void ApplyVisualTheme(string id, bool reducedMotion)
@@ -93,7 +93,9 @@ public partial class MainWindow
         // list rows, data grids, menus and modal dialogs retain their normal Fluent styles.
         Tabs.Background = Brushes.Transparent;
         MappingGrid.Background = Brushes.Transparent;
+        RemotesGrid.Background = Brushes.Transparent;
         SettingsSections.Background = Brushes.Transparent;
+        ToolsSections.Background = Brushes.Transparent;
     }
 
     private void RemoveVisualBackdrop()
@@ -106,18 +108,14 @@ public partial class MainWindow
         }
         Tabs.SetResourceReference(Control.BackgroundProperty, "SolidBackgroundFillColorSecondaryBrush");
         MappingGrid.ClearValue(Control.BackgroundProperty);
+        RemotesGrid.ClearValue(Control.BackgroundProperty);
         SettingsSections.SetResourceReference(Control.BackgroundProperty, "SolidBackgroundFillColorSecondaryBrush");
+        ToolsSections.SetResourceReference(Control.BackgroundProperty, "SolidBackgroundFillColorSecondaryBrush");
     }
 
     private bool HasVisualThemeDraft => VisualThemeBox.SelectedValue is string id &&
         (!id.Equals(_settings.VisualThemeId, StringComparison.OrdinalIgnoreCase) ||
          (VisualThemeMotionBox.IsChecked == true) != _settings.VisualThemeReducedMotion);
-
-    private void UpdateVisualThemeButtons()
-    {
-        VisualThemeSaveButton.IsEnabled = HasVisualThemeDraft;
-        VisualThemeCancelButton.IsEnabled = HasVisualThemeDraft;
-    }
 
     private void VisualThemePreviewChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -132,7 +130,7 @@ public partial class MainWindow
     private void TryPreviewVisualTheme()
     {
         if (VisualThemeBox.SelectedValue is not string id) return;
-        try { ApplyVisualTheme(id, VisualThemeMotionBox.IsChecked == true); UpdateVisualThemeButtons(); }
+        try { ApplyVisualTheme(id, VisualThemeMotionBox.IsChecked == true); UpdateApplyBar(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         {
             RefreshVisualThemeControls();
@@ -149,7 +147,7 @@ public partial class MainWindow
         {
             var imported = ThemePresentation.Catalog(_paths).Import(path);
             // Import registers a preset, but does not select or persist it.
-            // Show it as a local preview; only Save changes the selected ID.
+            // Show it as a local preview; only Apply changes the selected ID.
             bool motion = VisualThemeMotionBox.IsChecked == true;
             _loadingSettingsControls = true;
             try
@@ -168,28 +166,4 @@ public partial class MainWindow
         }
     }
 
-    // ANCHOR VISUAL_THEME_COMMIT: drafts never change the persisted selection;
-    // save/cancel use the same settings store as the ordinary appearance preference.
-    private void SaveVisualTheme_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_initialized || _vm.IsBusy || _store is null || VisualThemeBox.SelectedValue is not string id) return;
-        try
-        {
-            var next = SettingsStore.Deserialize(SettingsStore.Serialize(_settings));
-            next.VisualThemeId = id;
-            next.VisualThemeReducedMotion = VisualThemeMotionBox.IsChecked == true;
-            _store.Save(next);
-            _paths.BindCacheRoot(next);
-            _settings = next;
-            UpdateVisualThemeButtons();
-            _vm.Status = L.Text("SettingsSaved");
-        }
-        catch (Exception ex)
-        {
-            RefreshVisualThemeControls();
-            AppDialogs.Show(this, ex.Message, L.Text("VisualTheme"), MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-    }
-
-    private void CancelVisualTheme_Click(object sender, RoutedEventArgs e) => RefreshVisualThemeControls();
 }

@@ -1,6 +1,7 @@
 using RcloneWinLE.Core;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using Microsoft.Win32;
 using System.Net.Http;
 using System.Text.Json;
@@ -39,17 +40,58 @@ public static class WindowsIntegration
         Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 2 * 1024 * 1024
     };
 
-    public static async Task<EngineUpdateInfo> CheckWinFspUpdateAsync(string installedVersion, CancellationToken ct)
+    private static async Task<JsonDocument> ReadWinFspReleaseAsync(CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/winfsp/winfsp/releases/latest");
         request.Headers.UserAgent.ParseAdd("rcloneWinLE");
         request.Headers.Accept.ParseAdd("application/vnd.github+json");
         using var response = await WinFspReleaseClient.SendAsync(request, ct).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
-        var root = json.RootElement;
-        if (root.GetProperty("draft").GetBoolean() || root.GetProperty("prerelease").GetBoolean())
+        var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+        if (json.RootElement.GetProperty("draft").GetBoolean() || json.RootElement.GetProperty("prerelease").GetBoolean())
+        {
+            json.Dispose();
             throw new InvalidDataException(L.Text("WizardUpdateVersionUnknown"));
+        }
+        return json;
+    }
+
+    // ANCHOR WINFSP_INSTALL: only after the user agreed. The MSI comes from the official
+    // release, must match its published SHA-256, and Windows asks for admin rights.
+    public static async Task<string> DownloadWinFspInstallerAsync(string directory, CancellationToken ct)
+    {
+        using var json = await ReadWinFspReleaseAsync(ct).ConfigureAwait(false);
+        var assets = json.RootElement.GetProperty("assets").EnumerateArray()
+            .Where(a => Regex.IsMatch(a.GetProperty("name").GetString() ?? "", @"^winfsp-\d+\.\d+\.\d+\.msi$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)).ToArray();
+        if (assets.Length != 1) throw new InvalidDataException(L.Text("WizardUpdateVersionUnknown"));
+        string url = assets[0].GetProperty("browser_download_url").GetString() ?? "";
+        string digest = assets[0].TryGetProperty("digest", out var d) ? d.GetString() ?? "" : "";
+        if (!url.StartsWith("https://github.com/winfsp/winfsp/releases/download/", StringComparison.Ordinal) ||
+            !digest.StartsWith("sha256:", StringComparison.Ordinal))
+            throw new InvalidDataException(L.Text("WinFspUnverified"));
+        using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5), MaxResponseContentBufferSize = 64 * 1024 * 1024 };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("rcloneWinLE");
+        byte[] bytes = await client.GetByteArrayAsync(url, ct).ConfigureAwait(false);
+        if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(digest[7..], StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException(L.Text("WinFspUnverified"));
+        string path = Path.Combine(directory, "winfsp-" + Guid.NewGuid().ToString("N") + ".msi");
+        await File.WriteAllBytesAsync(path, bytes, ct).ConfigureAwait(false);
+        return path;
+    }
+
+    public static async Task RunWinFspInstallerAsync(string path, CancellationToken ct)
+    {
+        string msiexec = Path.Combine(Environment.SystemDirectory, "msiexec.exe");
+        using var process = Process.Start(new ProcessStartInfo(msiexec, "/i \"" + path + "\"") { UseShellExecute = true, Verb = "runas" })
+            ?? throw new InvalidOperationException(L.Text("WinFspInstallFailed"));
+        await process.WaitForExitAsync(ct).ConfigureAwait(false);
+    }
+
+    public static async Task<EngineUpdateInfo> CheckWinFspUpdateAsync(string installedVersion, CancellationToken ct)
+    {
+        using var json = await ReadWinFspReleaseAsync(ct).ConfigureAwait(false);
+        var root = json.RootElement;
         var versions = root.GetProperty("assets").EnumerateArray()
             .Select(asset => Regex.Match(asset.GetProperty("name").GetString() ?? string.Empty,
                 @"^winfsp-(\d+\.\d+\.\d+)\.msi$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
@@ -61,13 +103,24 @@ public static class WindowsIntegration
         return new(installedVersion, versions[0], latest.CompareTo(current) > 0);
     }
 
+    public static bool IsDevelopmentCopy =>
+        AppPaths.ForeignData || Debugger.IsAttached || AutostartEntry.IsSourceBuild(AppContext.BaseDirectory);
+
+    public static string? ReadAutostart()
+    {
+        using RegistryKey? run = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+        return run?.GetValue("rcloneWinLE") as string;
+    }
+
     public static void SetAutostart(bool enabled)
     {
+        // A development copy must not redirect the installed app's autostart.
+        if (IsDevelopmentCopy) return;
         using RegistryKey run = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);
         if (enabled)
         {
             string executable = Environment.ProcessPath ?? throw new InvalidOperationException(L.Text("ApplicationPathIsMissing"));
-            run.SetValue("rcloneWinLE", "\"" + executable + "\" --autostart");
+            run.SetValue("rcloneWinLE", AutostartEntry.Command(executable));
         }
         else run.DeleteValue("rcloneWinLE", throwOnMissingValue: false);
     }

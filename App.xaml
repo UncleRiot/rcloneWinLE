@@ -27,7 +27,43 @@
             <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorSecondaryBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
             <Setter Property="HeadersVisibility" Value="Column" /><Setter Property="CanUserResizeRows" Value="False" />
         </Style>
-        <Style x:Key="CompactDataGridCell" TargetType="DataGridCell"><Setter Property="FontSize" Value="12" /><Setter Property="Padding" Value="6,2" /><Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="BorderThickness" Value="0" /></Style>
+        <!-- The row alone carries the marking (LIST_ROW_STYLE); cells stay clear and vertically centred. -->
+        <Style x:Key="CompactDataGridCell" TargetType="DataGridCell"><Setter Property="FontSize" Value="12" /><Setter Property="Padding" Value="6,0" /><Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell">
+                <Border Background="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center"/></Border>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
         <Style x:Key="CompactTabItem" TargetType="TabItem"><Setter Property="FontSize" Value="12" /><Setter Property="Padding" Value="12,5" /></Style>
+
+        <!-- ANCHOR LIST_ROW_STYLE: single source for how rows look and are marked in every list and table.
+             The Drives list is the reference. Do not restyle rows locally. -->
+        <Style x:Key="ListRow" TargetType="Control">
+            <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorTertiaryBrush}"/></Trigger>
+                <Trigger Property="Selector.IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}"/></Trigger>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/></Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ListRowItem" TargetType="ListBoxItem" BasedOn="{StaticResource ListRow}">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                </Border>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <Style x:Key="TableRow" TargetType="DataGridRow" BasedOn="{StaticResource ListRow}">
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridRow">
+                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                    <DataGridCellsPresenter/>
+                </Border>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
     </Application.Resources>
 </Application>

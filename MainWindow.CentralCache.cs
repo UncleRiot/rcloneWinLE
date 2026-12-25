@@ -6,31 +6,20 @@ namespace RcloneWinLE;
 
 public partial class MainWindow
 {
-    private void RefreshCacheOverrides()
+    // Only drives whose old cache still has to be uploaded are named.
+    private void RefreshCacheRecovery()
     {
-        if (CacheOverridesText is null) return;
-        var sessions = CurrentTransferSnapshots();
-        string[] lines = _settings.Mappings.Select(mapping =>
-        {
-            string summary = L.Text("CacheDriveSummary", mapping.MountPoint, mapping.Name,
-                L.Text(mapping.CacheMode.ToString()), mapping.CacheMaxSizeGiB, mapping.CacheMaxAgeHours);
-            if (!string.IsNullOrWhiteSpace(mapping.LegacyCacheDirectory)) summary += Environment.NewLine + L.Text("CacheRecoveryPath", mapping.EffectiveCacheDirectory);
-            if (mapping.CacheMode != VfsCacheMode.Off && sessions.Any(s => s.Id == mapping.Id))
-            {
-                var snapshot = sessions.First(s => s.Id == mapping.Id).Snapshot;
-                summary += Environment.NewLine + L.Text(snapshot?.CachePathVerified switch { true => "TrayCachePathVerified", false => "TrayCachePathMismatch", _ => "TrayCachePathUnknown" });
-                if (!string.IsNullOrWhiteSpace(snapshot?.CachePath)) summary += ": " + snapshot.CachePath;
-            }
-            return summary;
-        }).ToArray();
-        string text = lines.Length == 0 ? "" : L.Text("CacheDriveOverrides") + Environment.NewLine + string.Join(Environment.NewLine, lines);
-        if (CacheOverridesText.Text != text) CacheOverridesText.Text = text;
+        string text = string.Join(Environment.NewLine, _settings.Mappings
+            .Where(m => !string.IsNullOrWhiteSpace(m.LegacyCacheDirectory))
+            .Select(m => m.MountPoint + " " + L.Text("CacheRecoveryPath", m.EffectiveCacheDirectory)));
+        CacheRecoveryText.Text = text;
+        CacheRecoveryText.Visibility = text.Length == 0 ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
     }
 
     private async Task MigrateLegacyCacheAtStartupAsync(CancellationToken ct)
     {
         if (_store is null || !_settings.Mappings.Any(m => !string.IsNullOrWhiteSpace(m.LegacyCacheDirectory))) return;
-        var next = SettingsStore.Deserialize(SettingsStore.Serialize(_settings));
+        var next = SettingsStore.Clone(_settings);
         try { await PrepareCacheSettingsAsync(next, _settings, ct); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException) { return; }
         if (next.Mappings.Zip(_settings.Mappings).Any(pair => pair.First.LegacyCacheDirectory != pair.Second.LegacyCacheDirectory))

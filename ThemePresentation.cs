@@ -105,16 +105,28 @@ internal static class ThemePresentation
     public static void InstallCompactStyles(Application app)
     {
         Type[] types = [typeof(Window), typeof(Button), typeof(TextBox), typeof(PasswordBox),
-            typeof(ComboBox), typeof(CheckBox), typeof(TextBlock), typeof(DataGrid), typeof(DataGridCell), typeof(TabItem)];
+            typeof(ComboBox), typeof(CheckBox), typeof(TextBlock), typeof(DataGrid), typeof(TabItem)];
         foreach (Type type in types)
         {
             var metrics = (Style)app.Resources["Compact" + type.Name];
-            app.Resources[type] = WithMetrics(type, app.TryFindResource(type) as Style, metrics);
+            var style = WithMetrics(type, app.TryFindResource(type) as Style, metrics);
+            // ANCHOR TABLE_STYLE_WIRING: the native DataGrid style brings its own RowStyle, CellStyle and
+            // RowBackground, which win over implicit styles. So they are replaced on the grid itself,
+            // before the style gets sealed.
+            if (type == typeof(DataGrid))
+            {
+                style.Setters.Add(new Setter(DataGrid.RowStyleProperty, app.Resources["TableRow"]));
+                style.Setters.Add(new Setter(DataGrid.CellStyleProperty, app.Resources["CompactDataGridCell"]));
+                style.Setters.Add(new Setter(DataGrid.RowBackgroundProperty, null));
+            }
+            app.Resources[type] = style;
         }
         var accent = WithMetrics(typeof(Button), app.TryFindResource("AccentButtonStyle") as Style,
             (Style)app.Resources["CompactButton"]);
         accent.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
         app.Resources["AccentButton"] = accent;
+        app.Resources[typeof(DataGridCell)] = app.Resources["CompactDataGridCell"];
+        app.Resources[typeof(ListBoxItem)] = app.Resources["ListRowItem"];
     }
 
     private static Style WithMetrics(Type type, Style? native, Style metrics)

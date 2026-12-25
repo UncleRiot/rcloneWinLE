@@ -1,9 +1,0 @@
-<Solution>
-  <Folder Name="/src/">
-    <Project Path="src/rcloneWinLE.Core/rcloneWinLE.Core.csproj" />
-    <Project Path="src/rcloneWinLE/rcloneWinLE.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/rcloneWinLE.Checks/rcloneWinLE.Checks.csproj" />
-  </Folder>
-</Solution>

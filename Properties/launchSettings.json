@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "rcloneWinLE": {
+      "commandName": "Project",
+      "commandLineArgs": "--data \"d:\\Programme\\rcloneWinLE\\\""
+    }
+  }
+}
