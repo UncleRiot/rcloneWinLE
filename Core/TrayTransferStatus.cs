@@ -19,6 +19,8 @@ public sealed record TrayTransfer(string File, TransferDirection Direction, int?
     public long? Bytes { get; init; }
     public long? Size { get; init; }
     public int? NoProgressSeconds { get; init; }
+    /// <summary>Listed in the upload queue, so the name is a path on the drive.</summary>
+    public bool Queued { get; init; }
     public bool Stalled => Phase == TransferPhase.Active && NoProgressSeconds >= 60;
 }
 public sealed record TrayTransferSnapshot(DateTimeOffset Time, IReadOnlyList<TrayTransfer> Transfers)
@@ -333,8 +335,8 @@ public static class TrayTransferStatus
             if (uploading)
             {
                 int index = items.FindIndex(i => i.FullPath == name && i.Direction == TransferDirection.Upload);
-                if (index >= 0) continue;
-                items.Add(new(FileName(name), TransferDirection.Upload, null) { FullPath = name, Size = OptionalNumber(entry, "size") });
+                if (index >= 0) { items[index] = items[index] with { Queued = true }; continue; }
+                items.Add(new(FileName(name), TransferDirection.Upload, null) { FullPath = name, Size = OptionalNumber(entry, "size"), Queued = true });
             }
             else
             {
@@ -342,7 +344,7 @@ public static class TrayTransferStatus
                     expiry.TryGetDouble(out double value) && double.IsFinite(value) ? (int)Math.Clamp(Math.Ceiling(value), 0, int.MaxValue) : null;
                 items.Add(new(FileName(name), TransferDirection.Upload, null)
                 {
-                    FullPath = name, Phase = TransferPhase.Waiting, QueueId = id, EligibilitySeconds = seconds, Size = OptionalNumber(entry, "size")
+                    FullPath = name, Phase = TransferPhase.Waiting, QueueId = id, EligibilitySeconds = seconds, Size = OptionalNumber(entry, "size"), Queued = true
                 });
             }
         }

@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.7.27.0
+
+- The status sent to companion apps now includes how much of the mount cache is used and its limit.
+
+## 0.7.26.0
+
+- The upload check can also compare a file still held in the mount cache with the cloud (cryptcheck), without downloading it.
+
+## 0.7.25.0
+
+- Companion apps (c2ZipZip) can ask over a second named pipe whether uploaded files are intact in the cloud: size, fingerprint of the stored data and, on request, a SHA-256 of the downloaded file. Read only, current Windows user.
+
+## 0.7.24.0
+
+- The status pipe also reports when rclone finished or failed an upload, taken from the rclone log.
+
+## 0.7.23.0
+
+- Uploads are recorded until the remote itself shows the file with the right size, also across restarts. Missing files are named in the live view and by a notification.
+
+## 0.7.22.0
+
+- Read-only drive status for companion apps (c2ZipZip) over a named pipe, only for the current Windows user.
+
+## 0.7.21.1
+
+- Removed the obsolete z_ folder with an earlier state of the project; no functional change.
+
 ## 0.7.21.0
 
 - Transfer log: files moved on the cloud storage are listed as "Moved", with old and new path.

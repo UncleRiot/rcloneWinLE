@@ -72,6 +72,10 @@ public partial class MainWindow
             string provider = ProviderFor(mapping);
             string prefix = mapping.MountPoint + " · ";
             controls.Add(new(session.Id, session.Start, mapping.MountPoint, session.Snapshot?.RcAvailable == true));
+            var unconfirmed = Unconfirmed(mapping.Id);
+            var lost = unconfirmed.Where(u => u.Phase == "missing").ToList();
+            if (lost.Count > 0) details.Add(prefix + L.Text("UploadMissing", lost.Count, string.Join(", ", lost.Take(5).Select(u => u.Path))));
+            if (unconfirmed.Count > lost.Count) details.Add(prefix + L.Text("UploadVerifying", unconfirmed.Count - lost.Count));
             if (session.Snapshot is not { } snapshot)
             {
                 details.Add(prefix + L.Text("TrayUnavailable"));
@@ -100,7 +104,7 @@ public partial class MainWindow
         }
         return new(items.OrderBy(i => i.Phase == TransferPhase.InactiveRead).ToArray(), current.All(s => s.Snapshot?.RcAvailable == true && s.Snapshot.CacheTelemetryAvailable), false,
             current.Any(s => s.Snapshot?.CacheRead == true), current.Any(s => s.Snapshot?.CacheWrite == true),
-            current.Any(s => s.Snapshot?.Error == true), details.ToArray(), controls.ToArray())
+            current.Any(s => s.Snapshot?.Error == true || Journal.For(s.Id).Any(e => e.Missing)), details.ToArray(), controls.ToArray())
         { Total = string.Join(Environment.NewLine, moves.Prepend(UploadTotalText(_uploadTotal)).Where(t => t.Length > 0)), Moving = moves.Count > 0 };
     }
 
@@ -110,6 +114,8 @@ public partial class MainWindow
 
     private void StartTransferTray()
     {
+        _statusFeed = new StatusFeed();
+        _checkPipe = new CheckPipe(CheckRemoteAsync);
         _transferPoll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _transferPoll.Tick += async (_, _) => await PollTransfersAsync();
         _transferPoll.Start();
@@ -144,6 +150,8 @@ public partial class MainWindow
             _uploadTotal = _uploadEstimate.Observe([], false, DateTimeOffset.UtcNow);
         }
         finally { _readingTransfers = false; }
+        PublishStatus();
+        _ = CheckUploadsAsync();
         if (_tray is not null) { RefreshTransferTray(); }
     }
 
@@ -319,6 +327,8 @@ public partial class MainWindow
     private void DisposeTray()
     {
         _transferPoll?.Stop();
+        _statusFeed?.Dispose();
+        _checkPipe?.Dispose();
         _transferWindow?.ClosePermanently(); _transferWindow = null;
         if (_tray is not null) { _tray.Visible = false; _tray.ContextMenuStrip?.Dispose(); _tray.Dispose(); _tray = null; }
         // The icons go last: hiding the tray icon still reads the one it shows.

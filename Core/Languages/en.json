@@ -702,6 +702,8 @@
   "TrayCacheRead": "Reading from cache",
   "TrayCacheWrite": "Writing to cache",
   "TrayCacheUnavailable": "Cache I/O status unavailable",
+  "UploadMissing": "Not arrived in the cloud: {0} ({1})",
+  "UploadVerifying": "Being checked in the cloud: {0}",
   "TrayError": "Transfer/cache error",
   "TrayCachePathVerified": "Cache path verified by rclone",
   "TrayCachePathMismatch": "Unexpected rclone cache path",

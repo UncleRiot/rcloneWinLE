@@ -83,6 +83,50 @@ public sealed class MountService : IAsyncDisposable
         return runtime.Status.ProcessStartedAt == start && runtime.Status.ProcessId == pid && ReferenceEquals(runtime.Rc, rc) ? result : null;
     }
 
+    /// <summary>Size of a file at the remote itself; null if it is not there, negative if unknown.</summary>
+    public async Task<long?> RemoteSizeAsync(Guid id, DateTimeOffset start, string source, string path, CancellationToken ct = default)
+    {
+        var (rc, pid) = CurrentControl(id, start);
+        var result = await rc.CallAsync(pid, "operations/stat", new { fs = source, remote = path }, ct).ConfigureAwait(false);
+        if (!result.TryGetProperty("item", out var item)) throw new IOException(L.Text("TrayUnavailable"));
+        return item.ValueKind != JsonValueKind.Object ? null
+            : item.TryGetProperty("Size", out var size) && size.TryGetInt64(out long bytes) ? bytes : -1;
+    }
+
+    // ANCHOR CHECK_RC: RC of the running mount, for the upload check.
+    public async Task<JsonElement> CheckCallAsync(Guid id, DateTimeOffset start, string method, object parameters, CancellationToken ct)
+    {
+        var (rc, pid) = CurrentControl(id, start);
+        return await rc.CallAsync(pid, method, parameters, ct).ConfigureAwait(false);
+    }
+
+    // ANCHOR CHECK_COMPARE: cryptcheck of one cache file against the remote; reads only, output is not surfaced.
+    public async Task<string> CompareAsync(bool crypt, string localFolder, string remoteFolder, string name, CancellationToken ct)
+    {
+        string list = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(list, name + "\n", new UTF8Encoding(false), ct).ConfigureAwait(false);
+            var environment = new Dictionary<string, string>(_configEnvironment(), StringComparer.OrdinalIgnoreCase)
+            {
+                ["RCLONE_CONFIG"] = _configPath
+            };
+            var result = await _runner.RunAsync(_enginePath(), [crypt ? "cryptcheck" : "check", localFolder, remoteFolder,
+                "--files-from-raw", list, "--one-way", "--combined", "-", "--config", _configPath, "--ask-password=false",
+                "--log-level", "NOTICE"], environment, timeout: TimeSpan.FromHours(1), cancellationToken: ct).ConfigureAwait(false);
+            var lines = result.Output.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            // rclone counts a file without a hash as equal and only says so in its summary.
+            if (result.Error.Contains("could not be checked", StringComparison.Ordinal)) return "error";
+            return lines.Contains("* " + name) ? "differs" : result.ExitCode == 0 && lines.Contains("= " + name) ? "match" : "error";
+        }
+        catch (TimeoutException) { return "error"; }
+        finally
+        {
+            try { File.Delete(list); }
+            catch (IOException) { }
+        }
+    }
+
     public async Task SetUploadExpiryAsync(Guid id, DateTimeOffset start, long queueId, string name, double expiry, CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);
